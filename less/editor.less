@@ -4,7 +4,7 @@
 
 .CoverStudio-FocusArea {
   position: relative;
-  overflow: hidden;
+  width: 100%;
   border-radius: var(--border-radius);
   background: var(--control-bg);
   cursor: grab;
@@ -15,16 +15,8 @@
   &.is-dragging {
     cursor: grabbing;
 
-    .CoverStudio-FocusArea-hint {
-      opacity: 0;
-    }
-
     .CoverStudio-FocusArea-grid {
       opacity: 0.9;
-    }
-
-    .CoverStudio-FocusArea-crosshair {
-      opacity: 1;
     }
   }
 
@@ -33,39 +25,34 @@
     outline-offset: 2px;
   }
 
-  &-image,
-  &-blur {
-    position: absolute;
-    inset: 0;
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    pointer-events: none;
+  &--circle {
+    width: ~'min(100%, 340px)';
+    aspect-ratio: 1;
+    margin: 0 auto;
   }
 
-  &-image {
-    will-change: transform, object-position;
-  }
-
-  // Blurred underlay shown while zoomed out (< 1×) — mirrors the live cover.
-  &-blur {
-    filter: blur(16px) brightness(0.85);
-    transform: scale(1.12);
-  }
-
-  // Shown until the source image finishes downloading.
-  &-loading {
+  &-state {
     position: absolute;
     inset: 0;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: center;
+    gap: 4px 10px;
     background: var(--control-bg);
+    color: var(--muted-color);
     z-index: 2;
   }
 
-  // Rule-of-thirds framing grid (crop-tool style); brightens while dragging.
+  &-mask {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.55);
+    pointer-events: none;
+    z-index: 1;
+  }
+
   &-grid {
     position: absolute;
     inset: 0;
@@ -82,69 +69,6 @@
     background-repeat: no-repeat;
     filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.6));
   }
-
-  // Focal point marker: ring + center dot, always visible.
-  &-crosshair {
-    position: absolute;
-    width: 22px;
-    height: 22px;
-    transform: translate(-50%, -50%);
-    border: 2px solid rgba(255, 255, 255, 0.95);
-    border-radius: 50%;
-    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(0, 0, 0, 0.45);
-    pointer-events: none;
-    opacity: 0.85;
-    transition: opacity 0.15s ease;
-    z-index: 3;
-
-    &::after {
-      content: '';
-      position: absolute;
-      left: 50%;
-      top: 50%;
-      width: 4px;
-      height: 4px;
-      transform: translate(-50%, -50%);
-      border-radius: 50%;
-      background: #fff;
-      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
-    }
-  }
-
-  &-hint {
-    position: absolute;
-    bottom: 8px;
-    left: 50%;
-    transform: translateX(-50%);
-    padding: 4px 12px;
-    border-radius: 999px;
-    background: rgba(0, 0, 0, 0.55);
-    color: #fff;
-    font-size: 12px;
-    white-space: nowrap;
-    pointer-events: none;
-    opacity: 0.9;
-    transition: opacity 0.15s ease;
-    z-index: 4;
-  }
-
-  // Avatar mode: square surface with a circular viewport mask.
-  // The min() must be escaped — Flarum's PHP LESS compiler would otherwise
-  // treat it as the LESS min() function and choke on the mixed units.
-  &--circle {
-    width: ~'min(100%, 340px)';
-    aspect-ratio: 1;
-    margin: 0 auto;
-  }
-
-  &-mask {
-    position: absolute;
-    inset: 0;
-    border-radius: 50%;
-    box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.55);
-    pointer-events: none;
-    z-index: 1;
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -160,15 +84,45 @@
     border-radius: var(--border-radius);
     color: var(--muted-color);
     text-align: center;
+    min-height: 140px;
     padding: 0 20px;
 
     p {
       margin: 0;
     }
+  }
 
-    &--avatar {
-      min-height: 140px;
+  &-frames {
+    display: grid;
+    gap: 12px;
+  }
+
+  &-frame {
+    margin: 0;
+
+    figcaption {
+      margin-bottom: 4px;
+      font-size: 12px;
+      color: var(--muted-color);
     }
+
+    &--mobile {
+      width: ~'min(100%, 320px)';
+    }
+  }
+
+  &-dragHint {
+    margin: 0;
+    font-size: 12px;
+    text-align: center;
+    color: var(--muted-color);
+  }
+
+  &-position {
+    font-size: 12px;
+    white-space: nowrap;
+    color: var(--muted-color);
+    font-variant-numeric: tabular-nums;
   }
 
   &-sizeHint {

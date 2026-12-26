@@ -1,24 +1,3 @@
-// ---------------------------------------------------------------------------
-// Cover rendering on UserCard surfaces (hero, hover cards, user directory)
-//
-// The image is painted by an injected .CoverStudio-cover child that carries
-// its OWN overflow clipping — the zoom transform makes the layers extend past
-// the card, but the card itself must never be clipped (overflow: hidden on
-// the card would cut off dropdown menus rendered inside the hero).
-//
-// Layering (bottom → top):
-//   .CoverStudio-cover::before        blurred fill — only visible when zoomed
-//                                     OUT (< 1×), covering the exposed bands
-//   .CoverStudio-cover::after         the sharp cover image — background-
-//                                     position carries the focal point,
-//                                     transform: scale() the zoom
-//   .CoverStudio-cover-overlay        readability overlay (mode via body
-//                                     class) — spans the FULL card, unlike
-//                                     .darkenBackground which hugs the
-//                                     bottom-pinned content on tall heroes
-//   .darkenBackground                 the actual card content
-// ---------------------------------------------------------------------------
-
 .UserCard.CoverStudio-hasCover {
   position: relative;
 
@@ -43,38 +22,9 @@
 .CoverStudio-cover {
   position: absolute;
   inset: 0;
-  overflow: hidden;
   border-radius: inherit;
   pointer-events: none;
   z-index: 0;
-
-  &::before,
-  &::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background-position: var(--cs-x, 50%) var(--cs-y, 50%);
-    background-repeat: no-repeat;
-    background-size: cover;
-  }
-
-  // Blurred backdrop for zoom-out; slightly upscaled to hide blur edges.
-  &::before {
-    background-image: none;
-    filter: blur(16px) brightness(0.85);
-    transform: scale(1.12);
-  }
-
-  // The sharp image.
-  &::after {
-    background-image: var(--cs-cover);
-    transform: scale(var(--cs-zoom, 1));
-    transform-origin: var(--cs-x, 50%) var(--cs-y, 50%);
-  }
-}
-
-.CoverStudio-zoomOut .CoverStudio-cover::before {
-  background-image: var(--cs-cover);
 }
 
 // Full-height readability overlay, above the image layers.
@@ -115,43 +65,11 @@ body.CoverStudio-overlay-none .CoverStudio-cover-overlay {
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
 }
 
-// ---------------------------------------------------------------------------
-// Default avatar (admin-configured) painted for users who have no avatar.
-//
-// Rendered as a <span class="Avatar CoverStudio-defaultAvatar"> wrapper around
-// the image: the wrapper carries the circular clip (border-radius from core's
-// .Avatar) plus overflow:hidden, so the zoom transform on the inner image is
-// contained. Focal point + zoom mirror the cover rendering exactly.
-// ---------------------------------------------------------------------------
-
 .Avatar.CoverStudio-defaultAvatar {
   position: relative;
-  overflow: hidden;
-  padding: 0;
-
-  > img {
-    position: absolute;
-    inset: 0;
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    object-position: var(--da-x, 50%) var(--da-y, 50%);
-  }
-
-  .CoverStudio-defaultAvatar-image {
-    transform: scale(var(--da-zoom, 1));
-    transform-origin: var(--da-x, 50%) var(--da-y, 50%);
-    will-change: transform;
-  }
-
-  // Blurred underlay behind the sharp image, shown only when zoomed out (< 1×).
-  .CoverStudio-defaultAvatar-blur {
-    filter: blur(6px) brightness(0.85);
-    transform: scale(1.15);
-  }
 }
 
+@import './frame.less';
 @import './editor.less';
 
 // ---------------------------------------------------------------------------
