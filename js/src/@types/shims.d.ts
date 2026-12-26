@@ -1,11 +1,11 @@
-import type Mithril from 'mithril';
+import type Mithril from "mithril";
 
 declare global {
   const m: Mithril.Static;
   const flarum: { extensions: Record<string, unknown> };
 }
 
-declare module 'flarum/common/models/User' {
+declare module "flarum/common/models/User" {
   export default interface User {
     canSetCover(): boolean;
     coverUrl(): string | null;

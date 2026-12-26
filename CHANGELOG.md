@@ -4,7 +4,38 @@ All notable changes to `tryhackx/flarum-cover-studio` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [2.3.1] - 2026-10-20
+## 2.4.0 - 2026-12-26
+
+### New
+- The cover window shows two true previews, a computer and a phone, and both can be dragged. Two fingers zoom, a touchpad no longer jumps, and an unsaved position can be saved after the window is closed.
+- Phones can have their own position.
+- Large photos are scaled down in the browser before they are sent.
+- A “Change cover” button on your own profile.
+- Ready-made covers chosen by the administrator, and up to six default covers instead of one.
+- Moderators have a list of the newest covers and can block new ones for 7 days or for good.
+- The panel shows how much space covers take and finds images that nobody uses.
+- Command `cover-studio:refresh-urls` for a new forum address or CDN, and event `CoverChanged` for other extensions.
+- `flarum/gdpr` exports and deletes covers and avatar originals.
+
+### Fixed
+- **FoF Upload's cleanup command no longer deletes covers and avatar originals.**
+- An image uploaded in the cover or avatar window leaves the disk when it is replaced or removed, and with the account. An image shown in a post or a message stays.
+- Zooming out really shows more of the image, and the saved avatar looks like the preview. Animated avatars keep moving when zoomed out and are saved many times faster.
+- Deleting or hiding a shared file takes it out of the default images, instead of leaving a broken picture on every profile.
+- Phones load the thumbnail of a cover, WebP covers get thumbnails, and the default avatar is drawn once in three small sizes.
+- The window names the limit that really applies and stops a too large file before it is sent.
+- A moderator can take a cover down without having the permission to set an own one.
+- The import from sycho/flarum-profile-cover no longer skips people on forums with more than a thousand covers.
+- “Remove” is readable in the light theme, the panel shows texts instead of their keys, and an image that cannot be loaded says so.
+
+### Changed
+- Requires Flarum `^2.1` and fof/upload `^2.0.2`.
+- Texts shared by the forum and the panel moved to `tryhackx-cover-studio.lib.editor`. Language packs have to move them too.
+- The donation window is now a link to the README. The classes `CoverStudio-SupportModal*`, `CoverStudio-defaultSetting*` and `CoverStudio-defaultCover` are gone.
+
+**After updating:** `php flarum migrate`, then once `php flarum cover-studio:refresh-urls --thumbnails`.
+
+## 2.3.1 - 2026-10-20
 
 ### Fixed
 - The upload limit (6 per minute per profile owner) no longer blocks covers and
@@ -23,7 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 No migration required.
 
-## [2.3.0] - 2026-10-20
+## 2.3.0 - 2026-10-20
 
 ### Security
 - Avatar changes made through Cover Studio (upload, "choose from My Media",
@@ -46,7 +77,7 @@ No migration required.
 
 No migration required.
 
-## [2.2.1] - 2026-07-04
+## 2.2.1 - 2026-07-04
 
 ### Fixed
 - The avatar-focus guard is now a request-scoped, container-managed instance
@@ -66,7 +97,7 @@ No migration required.
 
 No migration required.
 
-## [2.2.0] - 2026-07-04
+## 2.2.0 - 2026-07-04
 
 ### Performance
 - Cover and avatar focal-point data has moved off the `users` table into a
@@ -101,7 +132,7 @@ No migration required.
 - `MigrateSychoCommand::handle()` (162 lines) was split into focused private
   methods. No behavior change beyond the thumbnail fix above.
 
-## [2.1.0] - 2026-07-04
+## 2.1.0 - 2026-07-04
 
 ### Added
 - **Default cover** and **default avatar** are now managed through the same
@@ -120,7 +151,7 @@ No migration required.
   (`kind` = `cover` | `avatar`) and settings
   `default_{cover,avatar}_{url,focus_x,focus_y,zoom}`. No migration required.
 
-## [2.0.2] - 2026-07-03
+## 2.0.2 - 2026-07-03
 
 ### Fixed
 - The user-controls dropdown (the `⋮` badge, `.UserCard-controls`) was hidden
@@ -132,14 +163,14 @@ No migration required.
   header) + 1` works again and the badge floats above the nav bar. LESS-only fix
   — no JS rebuild and no migration.
 
-## [2.0.1] - 2026-07-03
+## 2.0.1 - 2026-07-03
 
 ### Added
 - **Support Development** button with a donation modal (XMR / BTC / ETH),
   shown at the top of the admin settings page. Addresses can be copied with one
   click.
 
-## [2.0.0] - 2026-07-03
+## 2.0.0 - 2026-07-03
 
 ### Added
 - Initial public release: profile covers with a repositionable focal point
@@ -147,10 +178,3 @@ No migration required.
   manager. Optional focal-point editing for avatars, a readability overlay
   (gradient / darken / none), a default cover URL, and an optional migration
   from `sycho/flarum-profile-cover`.
-
-[2.2.1]: https://github.com/TryHackX/flarum-cover-studio/releases/tag/v2.2.1
-[2.2.0]: https://github.com/TryHackX/flarum-cover-studio/releases/tag/v2.2.0
-[2.1.0]: https://github.com/TryHackX/flarum-cover-studio/releases/tag/v2.1.0
-[2.0.2]: https://github.com/TryHackX/flarum-cover-studio/releases/tag/v2.0.2
-[2.0.1]: https://github.com/TryHackX/flarum-cover-studio/releases/tag/v2.0.1
-[2.0.0]: https://github.com/TryHackX/flarum-cover-studio/releases/tag/v2.0.0

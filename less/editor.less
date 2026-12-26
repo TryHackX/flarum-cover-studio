@@ -86,11 +86,12 @@
 
   &-frames {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
 
     @media @tablet-up {
       &--two {
-        grid-template-columns: 320px 1fr;
+        grid-template-columns: 320px minmax(0, 1fr);
         gap: 14px 28px;
       }
     }
@@ -251,7 +252,7 @@
 
   &-images {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
     gap: 8px;
   }
 

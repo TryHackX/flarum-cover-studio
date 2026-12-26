@@ -1,12 +1,13 @@
-import app from 'flarum/common/app';
-import Component, { ComponentAttrs } from 'flarum/common/Component';
-import Button from 'flarum/common/components/Button';
-import LoadingIndicator from 'flarum/common/components/LoadingIndicator';
-import extractText from 'flarum/common/utils/extractText';
-import FramedImage from './FramedImage';
-import { clampFocus } from '../util';
+import app from "flarum/common/app";
+import Component, { ComponentAttrs } from "flarum/common/Component";
+import Button from "flarum/common/components/Button";
+import LoadingIndicator from "flarum/common/components/LoadingIndicator";
+import extractText from "flarum/common/utils/extractText";
+import FramedImage from "./FramedImage";
+import { clampFocus } from "../util";
 
-const t = (key: string) => app.translator.trans(`tryhackx-cover-studio.lib.editor.${key}`);
+const t = (key: string) =>
+  app.translator.trans(`tryhackx-cover-studio.lib.editor.${key}`);
 
 interface Point {
   x: number;
@@ -29,11 +30,16 @@ export interface FocusDragAreaAttrs extends ComponentAttrs {
 
 export default class FocusDragArea extends Component<FocusDragAreaAttrs> {
   protected natural = { width: 0, height: 0 };
-  protected phase: 'loading' | 'ready' | 'failed' = 'loading';
-  protected lastUrl = '';
+  protected phase: "loading" | "ready" | "failed" = "loading";
+  protected lastUrl = "";
   protected attempt = 0;
   protected pointers = new Map<number, Point>();
-  protected start = { center: { x: 0, y: 0 }, focus: { x: 50, y: 50 }, distance: 0, zoom: 1 };
+  protected start = {
+    center: { x: 0, y: 0 },
+    focus: { x: 50, y: 50 },
+    distance: 0,
+    zoom: 1,
+  };
   protected wheel = 0;
 
   view() {
@@ -41,20 +47,22 @@ export default class FocusDragArea extends Component<FocusDragAreaAttrs> {
 
     if (url !== this.lastUrl) {
       this.lastUrl = url;
-      this.phase = 'loading';
+      this.phase = "loading";
       this.attempt = 0;
     }
 
     return (
       <div
         className={
-          'CoverStudio-FocusArea CoverStudio-frame' + (circle ? ' CoverStudio-FocusArea--circle' : '') + (this.pointers.size ? ' is-dragging' : '')
+          "CoverStudio-FocusArea CoverStudio-frame" +
+          (circle ? " CoverStudio-FocusArea--circle" : "") +
+          (this.pointers.size ? " is-dragging" : "")
         }
         style={!circle && ratio ? { aspectRatio: String(ratio) } : undefined}
-        tabindex={disabled ? '-1' : '0'}
+        tabindex={disabled ? "-1" : "0"}
         role="application"
-        aria-label={extractText([label, ' ', t('drag_aria')])}
-        aria-disabled={disabled ? 'true' : undefined}
+        aria-label={extractText([label, " ", t("drag_aria")])}
+        aria-disabled={disabled ? "true" : undefined}
         onpointerdown={this.onPointerDown.bind(this)}
         onpointermove={this.onPointerMove.bind(this)}
         onpointerup={this.onPointerUp.bind(this)}
@@ -70,36 +78,38 @@ export default class FocusDragArea extends Component<FocusDragAreaAttrs> {
           zoom={this.attrs.zoom}
           onready={(width: number, height: number) => {
             this.natural = { width, height };
-            this.phase = 'ready';
+            this.phase = "ready";
             this.attrs.onready?.(width, height);
             m.redraw();
           }}
           onfail={() => {
-            this.phase = 'failed';
+            this.phase = "failed";
             m.redraw();
           }}
         />
         <div key="chrome" className="CoverStudio-FocusArea-chrome">
-          {this.phase === 'loading' && (
+          {this.phase === "loading" && (
             <div className="CoverStudio-FocusArea-state" aria-hidden="true">
               <LoadingIndicator />
             </div>
           )}
-          {this.phase === 'failed' && (
+          {this.phase === "failed" && (
             <div className="CoverStudio-FocusArea-state" role="alert">
-              <span>{t('image_failed')}</span>
+              <span>{t("image_failed")}</span>
               <Button
                 className="Button Button--link"
                 onclick={() => {
-                  this.phase = 'loading';
+                  this.phase = "loading";
                   this.attempt++;
                 }}
               >
-                {t('retry')}
+                {t("retry")}
               </Button>
             </div>
           )}
-          {circle && <div className="CoverStudio-FocusArea-mask" aria-hidden="true" />}
+          {circle && (
+            <div className="CoverStudio-FocusArea-mask" aria-hidden="true" />
+          )}
           <div className="CoverStudio-FocusArea-grid" aria-hidden="true" />
         </div>
       </div>
@@ -112,7 +122,8 @@ export default class FocusDragArea extends Component<FocusDragAreaAttrs> {
 
     if (!width || !height) return { x: 0, y: 0 };
 
-    const scale = Math.max(box.width / width, box.height / height) * this.attrs.zoom;
+    const scale =
+      Math.max(box.width / width, box.height / height) * this.attrs.zoom;
 
     return { x: width * scale - box.width, y: height * scale - box.height };
   }
@@ -122,7 +133,9 @@ export default class FocusDragArea extends Component<FocusDragAreaAttrs> {
     const [a, b] = points;
 
     this.start = {
-      center: b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : { ...(a || { x: 0, y: 0 }) },
+      center: b
+        ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+        : { ...(a || { x: 0, y: 0 }) },
       focus: { x: this.attrs.focusX, y: this.attrs.focusY },
       distance: b ? Math.hypot(a.x - b.x, a.y - b.y) : 0,
       zoom: this.attrs.zoom,
@@ -132,8 +145,13 @@ export default class FocusDragArea extends Component<FocusDragAreaAttrs> {
   protected onPointerDown(e: PointerEvent) {
     const target = e.target as HTMLElement;
 
-    if (this.attrs.disabled || this.phase !== 'ready' || target.closest('button')) return;
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (
+      this.attrs.disabled ||
+      this.phase !== "ready" ||
+      target.closest("button")
+    )
+      return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
     if (this.pointers.size === 2) return;
 
     const area = this.element as HTMLElement;
@@ -156,13 +174,22 @@ export default class FocusDragArea extends Component<FocusDragAreaAttrs> {
     const [a, b] = [...this.pointers.values()];
 
     if (b && this.start.distance) {
-      this.attrs.onzoom((this.start.zoom * Math.hypot(a.x - b.x, a.y - b.y)) / this.start.distance);
+      this.attrs.onzoom(
+        (this.start.zoom * Math.hypot(a.x - b.x, a.y - b.y)) /
+          this.start.distance
+      );
       return;
     }
 
     const range = this.range();
-    const x = Math.abs(range.x) > 1 ? this.start.focus.x - ((a.x - this.start.center.x) / range.x) * 100 : this.start.focus.x;
-    const y = Math.abs(range.y) > 1 ? this.start.focus.y - ((a.y - this.start.center.y) / range.y) * 100 : this.start.focus.y;
+    const x =
+      Math.abs(range.x) > 1
+        ? this.start.focus.x - ((a.x - this.start.center.x) / range.x) * 100
+        : this.start.focus.x;
+    const y =
+      Math.abs(range.y) > 1
+        ? this.start.focus.y - ((a.y - this.start.center.y) / range.y) * 100
+        : this.start.focus.y;
 
     this.attrs.onchange(clampFocus(x), clampFocus(y));
   }
@@ -176,7 +203,8 @@ export default class FocusDragArea extends Component<FocusDragAreaAttrs> {
 
     e.preventDefault();
 
-    this.wheel += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1);
+    this.wheel +=
+      e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1);
 
     if (Math.abs(this.wheel) < 10) return;
 
@@ -196,9 +224,9 @@ export default class FocusDragArea extends Component<FocusDragAreaAttrs> {
       ArrowRight: () => this.attrs.onchange(clampFocus(focusX + step), focusY),
       ArrowUp: () => this.attrs.onchange(focusX, clampFocus(focusY - step)),
       ArrowDown: () => this.attrs.onchange(focusX, clampFocus(focusY + step)),
-      '+': () => this.attrs.onzoom(zoom + 0.1),
-      '=': () => this.attrs.onzoom(zoom + 0.1),
-      '-': () => this.attrs.onzoom(zoom - 0.1),
+      "+": () => this.attrs.onzoom(zoom + 0.1),
+      "=": () => this.attrs.onzoom(zoom + 0.1),
+      "-": () => this.attrs.onzoom(zoom - 0.1),
       _: () => this.attrs.onzoom(zoom - 0.1),
     };
 

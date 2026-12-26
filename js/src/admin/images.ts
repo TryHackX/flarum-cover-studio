@@ -1,4 +1,4 @@
-import app from 'flarum/admin/app';
+import app from "flarum/admin/app";
 
 export interface StoredImage {
   id: number | null;
@@ -9,13 +9,13 @@ export interface StoredImage {
   zoom: number;
 }
 
-export type ImageSetting = 'default_covers' | 'default_avatars' | 'gallery';
+export type ImageSetting = "default_covers" | "default_avatars" | "gallery";
 
 const key = (name: ImageSetting) => `tryhackx-cover-studio.${name}`;
 
 export function storedImages(name: ImageSetting): StoredImage[] {
   try {
-    return JSON.parse(app.data.settings[key(name)] || '[]');
+    return JSON.parse(app.data.settings[key(name)] || "[]");
   } catch {
     return [];
   }
