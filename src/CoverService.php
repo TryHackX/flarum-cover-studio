@@ -20,6 +20,7 @@ use Psr\Http\Message\UploadedFileInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use TryHackX\CoverStudio\Support\Focus;
 use TryHackX\CoverStudio\Upload\UploadBridge;
+use TryHackX\CoverStudio\Upload\UploadedFileCleaner;
 
 class CoverService
 {
@@ -30,7 +31,8 @@ class CoverService
         protected CoverValidator $validator,
         protected UploadBridge $bridge,
         protected TranslatorInterface $translator,
-        protected Focus $focus
+        protected Focus $focus,
+        protected UploadedFileCleaner $cleaner
     ) {
     }
 
@@ -50,9 +52,19 @@ class CoverService
 
         $this->validator->assertImageValid('cover', $file);
 
+        $x = $this->focus->parse($focusX);
+        $y = $this->focus->parse($focusY);
+        $z = $this->focus->parseZoom($zoom);
+
         $fofFile = $this->bridge->uploadImage($file, $actor, $user);
 
-        $this->apply($user, $fofFile, $this->focus->parse($focusX), $this->focus->parse($focusY), $this->focus->parseZoom($zoom));
+        try {
+            $this->apply($user, $fofFile, $x, $y, $z, true);
+        } catch (\Throwable $e) {
+            $this->cleaner->later($fofFile->id, $user->id);
+
+            throw $e;
+        }
 
         $this->dispatchEventsFor($user, $actor);
 
@@ -70,7 +82,7 @@ class CoverService
         // Eligibility (ownership, mime, not shared) is enforced by the bridge.
         $fofFile = $this->bridge->resolveUserImage($fileId, $user);
 
-        $this->apply($user, $fofFile, $this->focus->parse($focusX), $this->focus->parse($focusY), $this->focus->parseZoom($zoom));
+        $this->apply($user, $fofFile, $this->focus->parse($focusX), $this->focus->parse($focusY), $this->focus->parseZoom($zoom), false);
 
         $this->dispatchEventsFor($user, $actor);
 
@@ -103,10 +115,6 @@ class CoverService
         return $user;
     }
 
-    /**
-     * Detach the cover. The underlying file intentionally stays in the user's
-     * media manager — deleting it there is the way to remove it for good.
-     */
     public function remove(User $actor, User $user): User
     {
         $actor->assertRegistered();
@@ -115,6 +123,9 @@ class CoverService
         $data = $user->coverStudioData;
 
         if ($data !== null) {
+            $old = $data->cover_own ? $data->cover_file_id : null;
+
+            $data->cover_own = false;
             $data->cover_file_id = null;
             $data->cover_url = null;
             $data->cover_thumb_url = null;
@@ -122,8 +133,8 @@ class CoverService
             $data->cover_focus_y = Focus::DEFAULT;
             $data->cover_zoom = Focus::ZOOM_DEFAULT;
 
-            // Drops the row entirely when no avatar original remains either.
             $data->saveOrPurge();
+            $this->cleaner->later($old, $user->id);
         }
 
         $this->dispatchEventsFor($user, $actor);
@@ -131,9 +142,12 @@ class CoverService
         return $user;
     }
 
-    protected function apply(User $user, File $file, float $focusX, float $focusY, float $zoom): void
+    protected function apply(User $user, File $file, float $focusX, float $focusY, float $zoom, bool $own): void
     {
         $data = CoverStudioUserData::forUser($user);
+        $old = $data->cover_own && $data->cover_file_id !== $file->id ? $data->cover_file_id : null;
+
+        $data->cover_own = $own || ($data->cover_own && $data->cover_file_id === $file->id);
         $data->cover_file_id = $file->id;
         $data->cover_url = $file->url;
         $data->cover_thumb_url = $file->thumbnail_url;
@@ -141,5 +155,7 @@ class CoverService
         $data->cover_focus_y = $focusY;
         $data->cover_zoom = $zoom;
         $data->saveOrPurge();
+
+        $this->cleaner->later($old, $user->id);
     }
 }

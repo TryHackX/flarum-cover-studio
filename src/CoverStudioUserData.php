@@ -38,6 +38,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property float       $avatar_focus_x
  * @property float       $avatar_focus_y
  * @property float       $avatar_zoom
+ * @property bool        $cover_own
+ * @property bool        $avatar_own
  */
 class CoverStudioUserData extends AbstractModel
 {
@@ -61,6 +63,8 @@ class CoverStudioUserData extends AbstractModel
         'avatar_focus_x' => 'float',
         'avatar_focus_y' => 'float',
         'avatar_zoom'    => 'float',
+        'cover_own'      => 'bool',
+        'avatar_own'     => 'bool',
     ];
 
     /**

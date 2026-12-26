@@ -21,6 +21,7 @@ use TryHackX\CoverStudio\CoverStudioUserData;
 use TryHackX\CoverStudio\Support\AvatarApplyGuard;
 use TryHackX\CoverStudio\Support\Focus;
 use TryHackX\CoverStudio\Upload\CoverAwareFileRepository;
+use TryHackX\CoverStudio\Upload\UploadedFileCleaner;
 
 class CoverStudioServiceProvider extends AbstractServiceProvider
 {
@@ -57,10 +58,11 @@ class CoverStudioServiceProvider extends AbstractServiceProvider
         // Eloquent entirely. Both WHEREs hit the FK indexes on the companion
         // table, so this stays cheap even on very large forums.
         $events->listen('eloquent.deleting: ' . File::class, static function (File $file): void {
-            CoverStudioUserData::query()
+            $covers = CoverStudioUserData::query()
                 ->where('cover_file_id', $file->id)
                 ->update([
                     'cover_file_id' => null,
+                    'cover_own' => false,
                     'cover_url' => null,
                     'cover_thumb_url' => null,
                     'cover_focus_x' => Focus::DEFAULT,
@@ -68,15 +70,39 @@ class CoverStudioServiceProvider extends AbstractServiceProvider
                     'cover_zoom' => Focus::ZOOM_DEFAULT,
                 ]);
 
-            CoverStudioUserData::query()
+            $avatars = CoverStudioUserData::query()
                 ->where('avatar_file_id', $file->id)
                 ->update([
                     'avatar_file_id' => null,
+                    'avatar_own' => false,
                     'avatar_original_url' => null,
                     'avatar_focus_x' => Focus::DEFAULT,
                     'avatar_focus_y' => Focus::DEFAULT,
                     'avatar_zoom' => Focus::ZOOM_DEFAULT,
                 ]);
+
+            if ($covers + $avatars === 0) {
+                return;
+            }
+
+            CoverStudioUserData::query()->whereNull('cover_file_id')->whereNull('avatar_file_id')->delete();
+            resolve(UploadedFileCleaner::class)->deleteThumbnail($file);
+        });
+
+        $events->listen('eloquent.deleting: ' . User::class, static function (User $user): void {
+            $user->loadMissing('coverStudioData');
+        });
+
+        $events->listen('eloquent.deleted: ' . User::class, static function (User $user): void {
+            $data = $user->coverStudioData;
+
+            if ($data === null) {
+                return;
+            }
+
+            $cleaner = resolve(UploadedFileCleaner::class);
+            $cleaner->later($data->cover_file_id, $user->id);
+            $cleaner->later($data->avatar_file_id, $user->id);
         });
     }
 

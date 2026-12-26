@@ -56,6 +56,10 @@ tryhackx-cover-studio:
       description: If you find this extension useful, please consider supporting its development with a small donation. Every contribution helps keep the project alive and maintained.
       copy: Copy address
       thanks: Thank you for your support!
+  lib:
+    gdpr:
+      export_description: The addresses, positions and zoom of the profile cover and of the original avatar image.
+      delete_description: The profile cover and the original avatar image are removed and their files deleted, unless an image is also used in a post or a message.
   api:
     invalid_focus: The focal point must be a number between 0 and 100.
     invalid_zoom: The zoom must be a number between 0.5 and 4.
@@ -64,6 +68,7 @@ tryhackx-cover-studio:
     no_adapter: Image uploads are not configured on this forum (FoF Upload mime settings).
     upload_failed: The file could not be stored. Please try again.
     too_many_uploads: You are uploading too quickly. Please wait a minute and try again.
+    too_many_uploads_today: You have reached the daily limit of covers and avatars. Please try again tomorrow.
     too_many_changes: You are changing your avatar too quickly. Please wait a minute and try again.
     file_not_eligible: This file cannot be used as a cover.
     no_default_image: There is no default image to re-position.
@@ -86,7 +91,7 @@ tryhackx-cover-studio:
       upload_button: Upload image
       media_button: Choose from My Media
       remove_button: Remove
-      remove_confirm: Remove this cover? The image will stay in your media manager.
+      remove_confirm: Remove this cover? An image uploaded here also disappears from your media, unless it is in a post or a message.
       save_position_button: Save position
       saved: Saved.
       generic_error: Something went wrong. Please try again.

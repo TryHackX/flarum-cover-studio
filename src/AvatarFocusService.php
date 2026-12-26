@@ -19,7 +19,6 @@ use Flarum\User\AvatarValidator;
 use Flarum\User\Event\AvatarSaving;
 use Flarum\User\User;
 use FoF\Upload\File;
-use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Events\Dispatcher;
 use Intervention\Image\ImageManager;
 use Intervention\Image\Interfaces\ImageInterface;
@@ -27,7 +26,9 @@ use Psr\Http\Message\UploadedFileInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use TryHackX\CoverStudio\Support\AvatarApplyGuard;
 use TryHackX\CoverStudio\Support\Focus;
+use TryHackX\CoverStudio\Support\RateCounter;
 use TryHackX\CoverStudio\Upload\UploadBridge;
+use TryHackX\CoverStudio\Upload\UploadedFileCleaner;
 
 /**
  * Avatar "pos-crop": the ORIGINAL avatar image is preserved through fof/upload
@@ -50,7 +51,8 @@ class AvatarFocusService
         protected TranslatorInterface $translator,
         protected Focus $focus,
         protected AvatarApplyGuard $applyGuard,
-        protected Cache $cache
+        protected RateCounter $counter,
+        protected UploadedFileCleaner $cleaner
     ) {
     }
 
@@ -64,20 +66,7 @@ class AvatarFocusService
 
     protected function assertNotRecroppingTooFast(User $actor): void
     {
-        if ($actor->isAdmin()) {
-            return;
-        }
-
-        $key = 'tryhackx-cover-studio.recrop:' . $actor->id . ':' . intdiv(time(), 60);
-
-        try {
-            $this->cache->add($key, 0, 120);
-            $count = (int) $this->cache->increment($key);
-        } catch (\Throwable) {
-            return;
-        }
-
-        if ($count > self::RECROPS_PER_MINUTE) {
+        if (!$actor->isAdmin() && $this->counter->hit('recrops', $actor->id, 60) > self::RECROPS_PER_MINUTE) {
             throw new ValidationException([
                 'avatar' => $this->translator->trans('tryhackx-cover-studio.api.too_many_changes'),
             ]);
@@ -111,22 +100,25 @@ class AvatarFocusService
             $stream->rewind();
         }
 
-        $fofFile = $this->bridge->uploadImage($file, $actor, $user);
-
         $x = $this->focus->parse($focusX);
         $y = $this->focus->parse($focusY);
         $z = $this->focus->parseZoom($zoom);
 
-        $image = $this->readImage($bytes);
-
-        $this->events->dispatch(new AvatarSaving($user, $actor, $image));
+        $fofFile = $this->bridge->uploadImage($file, $actor, $user);
 
         $this->applyGuard->begin();
 
         try {
+            $image = $this->readImage($bytes);
+
+            $this->events->dispatch(new AvatarSaving($user, $actor, $image));
+
             $this->cropAndStore($user, $image, $x, $y, $z);
 
             $data = CoverStudioUserData::forUser($user);
+            $old = $data->avatar_own ? $data->avatar_file_id : null;
+
+            $data->avatar_own = true;
             $data->avatar_file_id = $fofFile->id;
             $data->avatar_original_url = $fofFile->url;
             $data->avatar_focus_x = $x;
@@ -136,7 +128,12 @@ class AvatarFocusService
 
             // Persist the core avatar files written by cropAndStore().
             $user->save();
+            $this->cleaner->later($old, $user->id);
             $this->dispatchEventsFor($user, $actor);
+        } catch (\Throwable $e) {
+            $this->cleaner->later($fofFile->id, $user->id);
+
+            throw $e;
         } finally {
             $this->applyGuard->end();
         }
@@ -181,6 +178,9 @@ class AvatarFocusService
             $this->cropAndStore($user, $image, $x, $y, $z);
 
             $data = CoverStudioUserData::forUser($user);
+            $old = $data->avatar_own && $data->avatar_file_id !== $fofFile->id ? $data->avatar_file_id : null;
+
+            $data->avatar_own = $data->avatar_own && $old === null;
             $data->avatar_file_id = $fofFile->id;
             $data->avatar_original_url = $fofFile->url;
             $data->avatar_focus_x = $x;
@@ -190,6 +190,7 @@ class AvatarFocusService
 
             // Persist the core avatar files written by cropAndStore().
             $user->save();
+            $this->cleaner->later($old, $user->id);
             $this->dispatchEventsFor($user, $actor);
         } finally {
             $this->applyGuard->end();

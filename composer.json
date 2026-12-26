@@ -28,7 +28,10 @@
     "require": {
         "php": "^8.3",
         "flarum/core": "^2.0.2",
-        "fof/upload": "^2.0"
+        "fof/upload": "^2.0.2"
+    },
+    "suggest": {
+        "flarum/gdpr": "Exports, anonymizes and deletes covers and avatar originals with the rest of the user's data"
     },
     "autoload": {
         "psr-4": {

@@ -24,6 +24,7 @@ use Intervention\Image\ImageManager;
 use Ramsey\Uuid\Uuid;
 use TryHackX\CoverStudio\CoverStudioUserData;
 use TryHackX\CoverStudio\Support\Focus;
+use TryHackX\CoverStudio\Upload\UploadedFileCleaner;
 
 /**
  * One-time importer: moves covers created by sycho/flarum-profile-cover into
@@ -197,6 +198,9 @@ class MigrateSychoCommand extends Command
             $file->save();
 
             $data = CoverStudioUserData::forUser($user);
+            $old = $data->cover_own ? $data->cover_file_id : null;
+
+            $data->cover_own = true;
             $data->cover_file_id = $file->id;
             $data->cover_url = $file->url;
             $data->cover_thumb_url = $file->thumbnail_url;
@@ -204,6 +208,8 @@ class MigrateSychoCommand extends Command
             $data->cover_focus_y = Focus::DEFAULT;
             $data->cover_zoom = Focus::ZOOM_DEFAULT;
             $data->save();
+
+            resolve(UploadedFileCleaner::class)->later($old, $user->id);
 
             $this->line("- {$user->username} (#{$user->id}): imported '{$name}'.");
 

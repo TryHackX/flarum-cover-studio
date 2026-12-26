@@ -19,6 +19,7 @@ use TryHackX\CoverStudio\Api\UserCoverEndpoints;
 use TryHackX\CoverStudio\Api\UserCoverFields;
 use TryHackX\CoverStudio\Console\MigrateSychoCommand;
 use TryHackX\CoverStudio\CoverStudioUserData;
+use TryHackX\CoverStudio\Data\CoverStudio;
 use TryHackX\CoverStudio\Listener\ClearAvatarFocusOnExternalChange;
 use TryHackX\CoverStudio\Provider\CoverStudioServiceProvider;
 
@@ -101,6 +102,11 @@ return [
 
     (new Extend\Console())
         ->command(MigrateSychoCommand::class),
+
+    (new Extend\Conditional())
+        ->whenExtensionEnabled('flarum-gdpr', fn () => [
+            (new \Flarum\Gdpr\Extend\UserData())->addType(CoverStudio::class),
+        ]),
 
     // Admin-only endpoints for the forum-wide default cover / avatar image.
     // A single controller switches on the HTTP method (see DefaultImageController).

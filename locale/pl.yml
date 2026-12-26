@@ -57,6 +57,10 @@ tryhackx-cover-studio:
       description: Jeśli uważasz tę modyfikację za przydatną, rozważ wsparcie jej rozwoju niewielką darowizną. Każdy wkład pomaga utrzymać projekt przy życiu.
       copy: Kopiuj adres
       thanks: Dziękuję za wsparcie!
+  lib:
+    gdpr:
+      export_description: Adresy, położenie i powiększenie okładki profilu oraz oryginału awatara.
+      delete_description: Okładka profilu i oryginał awatara znikają razem z plikami, chyba że obraz jest też w poście albo wiadomości.
   api:
     invalid_focus: Punkt centralny musi być liczbą od 0 do 100.
     invalid_zoom: Powiększenie musi być liczbą od 0,5 do 4.
@@ -65,6 +69,7 @@ tryhackx-cover-studio:
     no_adapter: Przesyłanie obrazów nie jest skonfigurowane na tym forum (ustawienia MIME w FoF Upload).
     upload_failed: Nie udało się zapisać pliku. Spróbuj ponownie.
     too_many_uploads: Wgrywasz pliki zbyt szybko. Odczekaj minutę i spróbuj ponownie.
+    too_many_uploads_today: Dzienny limit okładek i awatarów jest wykorzystany. Spróbuj ponownie jutro.
     too_many_changes: Zmieniasz awatar zbyt szybko. Odczekaj minutę i spróbuj ponownie.
     file_not_eligible: Ten plik nie może zostać użyty jako cover.
     no_default_image: Nie ma domyślnego obrazu do przesunięcia.
@@ -87,7 +92,7 @@ tryhackx-cover-studio:
       upload_button: Wgraj obraz
       media_button: Wybierz z Moich multimediów
       remove_button: Usuń
-      remove_confirm: Usunąć ten cover? Obraz pozostanie w Twoich multimediach.
+      remove_confirm: Usunąć okładkę? Obraz wgrany w tym oknie zniknie też z Twoich multimediów, chyba że jest w poście albo wiadomości.
       save_position_button: Zapisz pozycję
       saved: Zapisano.
       generic_error: Coś poszło nie tak. Spróbuj ponownie.

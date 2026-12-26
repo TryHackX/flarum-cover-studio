@@ -20,7 +20,6 @@ use FoF\Upload\File;
 use FoF\Upload\Helpers\Util;
 use FoF\Upload\Repositories\FileRepository;
 use GuzzleHttp\Client;
-use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Support\Arr;
 use League\Flysystem\Filesystem;
@@ -28,6 +27,7 @@ use League\Flysystem\FilesystemException;
 use League\Flysystem\Local\LocalFilesystemAdapter;
 use Psr\Http\Message\UploadedFileInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
+use TryHackX\CoverStudio\Support\RateCounter;
 
 /**
  * Bridges Cover Studio with the fof/upload pipeline.
@@ -54,10 +54,9 @@ class UploadBridge
         'image/gif',
     ];
 
-    /**
-     * Basic anti-flood: max uploads through this bridge per owner per minute.
-     */
     protected const UPLOADS_PER_MINUTE = 6;
+
+    protected const UPLOADS_PER_DAY = 30;
 
     public function __construct(
         protected Dispatcher $events,
@@ -66,7 +65,7 @@ class UploadBridge
         protected TranslatorInterface $translator,
         protected Paths $paths,
         protected Client $http,
-        protected Cache $cache
+        protected RateCounter $counter
     ) {
     }
 
@@ -289,36 +288,25 @@ class UploadBridge
         return $contents !== '' ? $contents : null;
     }
 
-    /**
-     * Upload throttle: at most a handful of uploads through THIS bridge per
-     * owner per minute. Admins are exempt; a cache failure never blocks.
-     *
-     * Counted in the cache rather than from fof_upload_files.created_at: fof
-     * fills that column from the DATABASE clock (DEFAULT CURRENT_TIMESTAMP, the
-     * server's local time) while Flarum runs PHP in UTC, so a "last minute"
-     * query drifted by the server's UTC offset (two hours in CEST) and also
-     * counted every ordinary upload of the owner — post attachments included —
-     * blocking covers and avatars for hours.
-     */
     protected function assertNotFlooding(User $owner, User $actor): void
     {
         if ($actor->isAdmin()) {
             return;
         }
 
-        $key = 'tryhackx-cover-studio.uploads:' . $owner->id . ':' . intdiv(time(), 60);
-
-        try {
-            $this->cache->add($key, 0, 120);
-            $count = (int) $this->cache->increment($key);
-        } catch (\Throwable) {
-            return;
+        if ($this->counter->hit('uploads', $owner->id, 60) > self::UPLOADS_PER_MINUTE) {
+            $this->refuse('too_many_uploads');
         }
 
-        if ($count > self::UPLOADS_PER_MINUTE) {
-            throw new ValidationException([
-                'upload' => $this->translator->trans('tryhackx-cover-studio.api.too_many_uploads'),
-            ]);
+        if ($this->counter->hit('uploads-today', $owner->id, 86400) > self::UPLOADS_PER_DAY) {
+            $this->refuse('too_many_uploads_today');
         }
+    }
+
+    protected function refuse(string $reason): never
+    {
+        throw new ValidationException([
+            'upload' => $this->translator->trans("tryhackx-cover-studio.api.$reason"),
+        ]);
     }
 }
