@@ -4,6 +4,12 @@ All notable changes to `tryhackx/flarum-cover-studio` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## 2.4.2 - 2026-12-26
+
+### Changed
+- README: a button at the top leads to *Support the project*.
+- Nothing in the code has changed.
+
 ## 2.4.1 - 2026-12-26
 
 - The README has pictures.

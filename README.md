@@ -1,6 +1,6 @@
 # Cover Studio
 
-![License](https://img.shields.io/badge/license-MIT-blue.svg) [![Latest Stable Version](https://img.shields.io/packagist/v/tryhackx/flarum-cover-studio.svg)](https://packagist.org/packages/tryhackx/flarum-cover-studio)
+![License](https://img.shields.io/badge/license-MIT-blue.svg) [![Latest Stable Version](https://img.shields.io/packagist/v/tryhackx/flarum-cover-studio.svg)](https://packagist.org/packages/tryhackx/flarum-cover-studio) [![Donate: XMR · BTC · ETH](https://img.shields.io/badge/donate-XMR%20%C2%B7%20BTC%20%C2%B7%20ETH-f26822.svg)](https://github.com/TryHackX/flarum-cover-studio#support-the-project)
 
 A [Flarum](https://flarum.org) extension for **profile covers whose visible part everyone can choose**, kept in the [FoF Upload](https://github.com/FriendsOfFlarum/upload) media manager. The same can be turned on for **avatars**.
 
