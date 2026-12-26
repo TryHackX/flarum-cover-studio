@@ -1,18 +1,6 @@
 .UserCard.CoverStudio-hasCover {
   position: relative;
 
-  // Core paints .darkenBackground with a translucent shade — disable it; the
-  // readability overlay is our full-height .CoverStudio-cover-overlay layer.
-  //
-  // Keep it positioned so it paints above the cover layers, but do NOT give it
-  // a z-index. A z-index here turns .darkenBackground into a stacking context,
-  // which traps .UserCard-controls inside it: on phones core promotes that
-  // dropdown to position:absolute; z-index:calc(var(--zindex-header) + 1) so it
-  // floats ABOVE the fixed, opaque, full-width .App-navigation bar (z-index:
-  // var(--zindex-header)) — trapped at this element's level it gets painted
-  // BEHIND that bar and disappears. The cover layers are unshift()ed ahead of
-  // .darkenBackground in the DOM, so tree order alone already paints it above
-  // them; relative positioning without a z-index is enough.
   > .darkenBackground {
     position: relative;
     background: none;
@@ -27,7 +15,6 @@
   z-index: 0;
 }
 
-// Full-height readability overlay, above the image layers.
 .CoverStudio-cover-overlay {
   position: absolute;
   inset: 0;
@@ -41,12 +28,6 @@ body.CoverStudio-overlay-darken .CoverStudio-cover-overlay {
   background: rgba(0, 0, 0, 0.45);
 }
 
-body.CoverStudio-overlay-none .CoverStudio-cover-overlay {
-  background: none;
-}
-
-// The user page hero grows to the configured cover height, with the profile
-// content pinned to the bottom edge.
 .UserCard.Hero.CoverStudio-hasCover {
   display: flex;
   flex-direction: column;
@@ -58,11 +39,40 @@ body.CoverStudio-overlay-none .CoverStudio-cover-overlay {
   }
 }
 
-// Hover cards / directory cards keep their natural height — only the
-// background changes, so keep the text crisp.
 .UserCard--popover.CoverStudio-hasCover,
 .UserCard--directory.CoverStudio-hasCover {
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.UserCard.Hero {
+  position: relative;
+}
+
+.CoverStudio-changeCover {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.4);
+  opacity: 0.85;
+
+  &:hover,
+  &:focus,
+  &:active {
+    color: #fff;
+    background: rgba(0, 0, 0, 0.65);
+    opacity: 1;
+  }
+
+  @media @phone {
+    .Button-label {
+      display: none;
+    }
+
+    .Button-icon {
+      margin: 0;
+    }
+  }
 }
 
 .Avatar.CoverStudio-defaultAvatar {
@@ -72,30 +82,74 @@ body.CoverStudio-overlay-none .CoverStudio-cover-overlay {
 @import './frame.less';
 @import './editor.less';
 
-// ---------------------------------------------------------------------------
-// fof/upload media manager interop
-//
-// 1. The manager's Upload button sits 22px from the modal's top edge and its
-//    (bootstrap) tooltip opens UPWARD, rendered inside the modal — while core
-//    clips .Modal-content with overflow: hidden, so the tooltip gets cut off.
-//    Let it escape; nothing in that modal depends on the clip visually.
-// ---------------------------------------------------------------------------
+.CoverStudio-Recent {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+  margin-top: 16px;
 
-.fof-file-manager-modal .Modal-content {
-  overflow: visible;
+  &-card {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: var(--border-radius);
+    background: var(--control-bg);
+  }
 
-  // 2. We hand the modal's initial focus to this element (see mediaPicker.ts)
-  //    — no focus ring wanted on a plain container.
-  &:focus {
-    outline: none;
+  &-image {
+    position: relative;
+    display: block;
+    aspect-ratio: ~'390 / 215';
+  }
+
+  &-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+
+    .Avatar {
+      --size: 36px;
+      flex-shrink: 0;
+    }
+  }
+
+  &-who {
+    flex: 1;
+    min-width: 0;
+
+    a {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: bold;
+      color: var(--heading-color);
+    }
+
+    span {
+      font-size: 12px;
+      color: var(--muted-color);
+    }
+  }
+
+  &-state {
+    margin: 20px 0;
+    text-align: center;
+    color: var(--muted-color);
   }
 }
 
-// 3. That Upload button ALWAYS shows its text label in the media manager, so
-//    the tooltip is pure duplication — and worse: the modal's focus trap
-//    auto-focuses this first tabbable control on open, popping the tooltip
-//    (trigger: hover+focus) with no pointer anywhere near it. It also sticks
-//    after a press released outside the button. Hide it entirely.
-.fof-file-manager-modal .fof-modal-buttons .tooltip {
-  display: none;
+.fof-file-manager-modal {
+  .Modal-content {
+    overflow: visible;
+
+    &:focus {
+      outline: none;
+    }
+  }
+
+  .fof-modal-buttons .tooltip {
+    display: none;
+  }
 }

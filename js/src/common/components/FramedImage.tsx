@@ -1,24 +1,36 @@
 import Component, { ComponentAttrs } from 'flarum/common/Component';
 import { clampFocus, clampZoom } from '../util';
 
-export interface FramedImageAttrs extends ComponentAttrs {
-  url: string;
+export interface FramePosition {
   x: number;
   y: number;
   zoom: number;
+}
+
+export interface FramedImageAttrs extends ComponentAttrs, FramePosition {
+  url: string;
+  phone?: FramePosition | null;
   alt?: string;
   lazy?: boolean;
   onready?: (width: number, height: number) => void;
   onfail?: () => void;
 }
 
+function variables(prefix: string, position: FramePosition): Record<string, string> {
+  return {
+    [`--${prefix}x`]: String(clampFocus(position.x) / 100),
+    [`--${prefix}y`]: String(clampFocus(position.y) / 100),
+    [`--${prefix}zoom`]: String(clampZoom(position.zoom)),
+  };
+}
+
 export default class FramedImage extends Component<FramedImageAttrs> {
   view() {
-    const { url, alt, lazy, onfail } = this.attrs;
-    const zoom = clampZoom(this.attrs.zoom);
+    const { url, alt, lazy, phone, onfail } = this.attrs;
+    const pulledBack = clampZoom(this.attrs.zoom) < 1 || (phone && clampZoom(phone.zoom) < 1);
 
     return [
-      zoom < 1 && <img className="CoverStudio-frame-blur" src={url} alt="" aria-hidden="true" draggable="false" />,
+      pulledBack && <img className="CoverStudio-frame-blur" src={url} alt="" aria-hidden="true" draggable="false" />,
       <img
         className="CoverStudio-frame-image"
         src={url}
@@ -26,11 +38,7 @@ export default class FramedImage extends Component<FramedImageAttrs> {
         draggable="false"
         decoding="async"
         loading={lazy ? 'lazy' : undefined}
-        style={{
-          '--cs-fx': String(clampFocus(this.attrs.x) / 100),
-          '--cs-fy': String(clampFocus(this.attrs.y) / 100),
-          '--cs-zoom': String(zoom),
-        }}
+        style={{ ...variables('cs-', this.attrs), ...(phone ? variables('cs-phone-', phone) : {}) }}
         onload={(e: Event) => {
           const img = e.target as HTMLImageElement;
 

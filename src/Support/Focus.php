@@ -12,24 +12,14 @@
 namespace TryHackX\CoverStudio\Support;
 
 use Flarum\Foundation\ValidationException;
+use Illuminate\Support\Arr;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/**
- * Focal-point value handling. A focal point is a pair of percentages (0–100)
- * describing which part of the image should stay centered when the image is
- * cropped or displayed with `background-size: cover`.
- *
- * Injected as a service (the translator is a constructor dependency) rather
- * than used as a static container-locator: the parsing methods are instance
- * methods, while the pure value constants and the clamp helper stay static.
- */
 class Focus
 {
     public const DEFAULT = 50.0;
 
     public const ZOOM_DEFAULT = 1.0;
-    // Below 1 = deliberate zoom-out: the image is pulled back past the cover
-    // fit and the exposed bands are filled with a blurred copy of the image.
     public const ZOOM_MIN = 0.5;
     public const ZOOM_MAX = 4.0;
 
@@ -38,51 +28,68 @@ class Focus
     ) {
     }
 
-    /**
-     * Clamp an already-numeric value into the valid 0–100 range,
-     * rounded to two decimals (matches the DECIMAL(5,2) column).
-     */
     public static function clamp(float $value): float
     {
         return round(max(0.0, min(100.0, $value)), 2);
     }
 
-    /**
-     * Parse an untrusted request value into a valid focus percentage.
-     *
-     * @param mixed $value   raw request input
-     * @param float $default returned when the value is absent (null)
-     *
-     * @throws ValidationException when the value is present but not numeric
-     */
-    public function parse(mixed $value, float $default = self::DEFAULT): float
+    public static function clampZoom(float $value): float
     {
-        if ($value === null || $value === '') {
-            return $default;
-        }
-
-        if (!is_numeric($value)) {
-            throw new ValidationException(['focus' => $this->translator->trans('tryhackx-cover-studio.api.invalid_focus')]);
-        }
-
-        return self::clamp((float) $value);
+        return round(max(self::ZOOM_MIN, min(self::ZOOM_MAX, $value)), 2);
     }
 
     /**
-     * Parse an untrusted request value into a valid zoom factor (0.50–4.00,
-     * where 1 means "exactly the cover fit" / "largest possible avatar crop",
-     * and values below 1 pull back with a blurred fill).
+     * @param mixed $value
+     *
+     * @throws ValidationException
+     */
+    public function parse(mixed $value, float $default = self::DEFAULT): float
+    {
+        return $this->number($value, 'focus', $default) ?? self::clamp((float) $value);
+    }
+
+    /**
+     * @param mixed $value
+     *
+     * @throws ValidationException
      */
     public function parseZoom(mixed $value, float $default = self::ZOOM_DEFAULT): float
+    {
+        return $this->number($value, 'zoom', $default) ?? self::clampZoom((float) $value);
+    }
+
+    /**
+     * The phone's own position from a request: null when it follows the main one.
+     *
+     * @param mixed $value
+     *
+     * @return array{float, float, float}|null
+     *
+     * @throws ValidationException
+     */
+    public function parsePhone(mixed $value): ?array
+    {
+        if (!is_array($value)) {
+            return null;
+        }
+
+        return [
+            $this->parse(Arr::get($value, 'focusX')),
+            $this->parse(Arr::get($value, 'focusY')),
+            $this->parseZoom(Arr::get($value, 'zoom')),
+        ];
+    }
+
+    private function number(mixed $value, string $kind, float $default): ?float
     {
         if ($value === null || $value === '') {
             return $default;
         }
 
         if (!is_numeric($value)) {
-            throw new ValidationException(['zoom' => $this->translator->trans('tryhackx-cover-studio.api.invalid_zoom')]);
+            throw new ValidationException([$kind => $this->translator->trans("tryhackx-cover-studio.api.invalid_$kind")]);
         }
 
-        return round(max(self::ZOOM_MIN, min(self::ZOOM_MAX, (float) $value)), 2);
+        return null;
     }
 }

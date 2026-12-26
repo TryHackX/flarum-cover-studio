@@ -16,36 +16,17 @@ use Flarum\User\User;
 
 class UserPolicy extends AbstractPolicy
 {
-    /**
-     * Whether $actor may set/change/remove the profile cover of $user.
-     *
-     * Own profile requires the dedicated permission; other users' profiles
-     * require the core "edit user" ability (moderators).
-     */
     public function setCover(User $actor, User $user): string
     {
         $allowed = $actor->id === $user->id
-            ? $actor->hasPermission('tryhackx-cover-studio.setCover')
+            ? $actor->hasPermission('tryhackx-cover-studio.setCover') && !$user->coverStudioData?->coverLocked()
             : $actor->can('edit', $user);
 
         return $allowed ? $this->allow() : $this->deny();
     }
 
-    /**
-     * Whether $actor may change the avatar (and its focal point) of $user.
-     *
-     * Delegates to core's own "editAvatar" ability (Flarum 2.0): the
-     * `user.editAvatar` permission for your own avatar, the edit-user ability
-     * for someone else's. Anything looser would let users who lost avatar
-     * rights change their avatar through this extension's endpoints. The
-     * feature toggle is checked separately in the service layer.
-     */
     public function setAvatarFocus(User $actor, User $user): string
     {
-        if (!$actor->isGuest() && $actor->can('editAvatar', $user)) {
-            return $this->allow();
-        }
-
-        return $this->deny();
+        return !$actor->isGuest() && $actor->can('editAvatar', $user) ? $this->allow() : $this->deny();
     }
 }

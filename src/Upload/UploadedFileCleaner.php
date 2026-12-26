@@ -23,6 +23,12 @@ use TryHackX\CoverStudio\Job\DeleteUnusedFile;
 
 class UploadedFileCleaner
 {
+    private const WRITTEN_IN = [
+        ['dialog_messages', 'content'],
+        ['advanced_pages', 'content'],
+        ['drafts', 'content'],
+    ];
+
     public function __construct(
         protected FileRepository $files,
         protected Util $util,
@@ -49,11 +55,7 @@ class UploadedFileCleaner
     {
         $file = File::query()->find($fileId);
 
-        if ($file === null || $file->shared || ($ownerId !== null && $file->actor_id !== $ownerId)) {
-            return false;
-        }
-
-        if (CoverStudioUserData::usesFile($file->id) || $this->isPosted($file)) {
+        if ($file === null || $file->shared || ($ownerId !== null && $file->actor_id !== $ownerId) || $this->isUsed($file)) {
             return false;
         }
 
@@ -66,6 +68,14 @@ class UploadedFileCleaner
         }
 
         return (bool) $file->delete();
+    }
+
+    public function isUsed(File $file): bool
+    {
+        return CoverStudioUserData::usesFile($file->id)
+            || $file->posts()->exists()
+            || $this->files->postsUsing($file)
+            || $this->isWrittenElsewhere($file);
     }
 
     public function deleteThumbnail(File $file): void
@@ -84,21 +94,24 @@ class UploadedFileCleaner
         }
     }
 
-    protected function isPosted(File $file): bool
+    protected function isWrittenElsewhere(File $file): bool
     {
-        return $file->posts()->exists() || $this->files->postsUsing($file) || $this->isInMessages($file);
-    }
+        foreach (self::WRITTEN_IN as [$table, $column]) {
+            if (!$this->db->getSchemaBuilder()->hasColumn($table, $column)) {
+                continue;
+            }
 
-    protected function isInMessages(File $file): bool
-    {
-        if (!$this->db->getSchemaBuilder()->hasColumn('dialog_messages', 'content')) {
-            return false;
+            $found = $this->db->table($table)
+                ->where(fn (Builder $query) => $query
+                    ->where($column, 'like', "%$file->uuid%")
+                    ->orWhere($column, 'like', "%$file->url%"))
+                ->exists();
+
+            if ($found) {
+                return true;
+            }
         }
 
-        return $this->db->table('dialog_messages')
-            ->where(fn (Builder $query) => $query
-                ->where('content', 'like', "%$file->uuid%")
-                ->orWhere('content', 'like', "%$file->url%"))
-            ->exists();
+        return false;
     }
 }

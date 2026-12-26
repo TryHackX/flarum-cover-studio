@@ -14,137 +14,179 @@ namespace TryHackX\CoverStudio;
 use Flarum\Foundation\ValidationException;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\User\User;
+use FoF\Upload\File;
 use Psr\Http\Message\UploadedFileInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use TryHackX\CoverStudio\Support\Focus;
+use TryHackX\CoverStudio\Support\ImageList;
 use TryHackX\CoverStudio\Upload\UploadBridge;
 
-/**
- * Forum-wide default cover / avatar images, set by an admin.
- *
- * The image is stored as a SHARED fof/upload file (it lands in the media
- * manager's "Shared" tab, owned by the acting admin) and its URL plus focal
- * point / zoom are persisted as plain settings. It can either be uploaded
- * fresh or picked from the existing shared media library. The frontend paints
- * those onto any user who has no cover / avatar of their own — purely
- * presentational, so no per-user files are ever generated.
- */
 class DefaultImageService
 {
-    /** The two image roles this service manages. */
-    public const KINDS = ['cover', 'avatar'];
+    public const LIMITS = ['cover' => 6, 'avatar' => 1];
 
     public function __construct(
         protected SettingsRepositoryInterface $settings,
         protected CoverValidator $validator,
         protected UploadBridge $bridge,
         protected TranslatorInterface $translator,
-        protected Focus $focus
+        protected Focus $focus,
+        protected DefaultAvatarRenderer $renderer,
+        protected Gallery $gallery
     ) {
     }
 
+    public function list(string $kind): ImageList
+    {
+        return new ImageList($this->settings, "tryhackx-cover-studio.default_{$kind}s");
+    }
+
     /**
-     * Set the default cover/avatar from a fresh upload OR an existing shared
-     * media file id.
+     * @param array<string, mixed> $body
      *
-     * @return array<string, mixed> the stored values, keyed by full setting name
+     * @return array<int, array<string, mixed>>
      */
-    public function set(User $actor, string $kind, ?UploadedFileInterface $file, mixed $fileId, mixed $focusX, mixed $focusY, mixed $zoom): array
+    public function set(User $actor, string $kind, ?UploadedFileInterface $upload, array $body): array
     {
         $this->assert($actor, $kind);
 
-        if ($file !== null) {
-            $this->validator->assertImageValid('image', $file);
+        $items = $this->list($kind)->all();
+        $at = $this->position($items, $kind, $body['item'] ?? null);
 
-            // Owner = the acting admin; stored as a shared file so it shows in
-            // the "Shared" media library rather than any single user's.
-            $fofFile = $this->bridge->uploadImage($file, $actor, $actor, true);
-        } elseif ($fileId !== null && $fileId !== '') {
-            $fofFile = $this->bridge->resolveSharedImage($fileId);
+        if ($upload !== null) {
+            $this->validator->assertImageValid('image', $upload);
+            $file = $this->bridge->uploadImage($upload, $actor, $actor, true);
         } else {
-            throw new ValidationException([
-                'image' => $this->translator->trans('tryhackx-cover-studio.api.no_file'),
-            ]);
+            $file = $this->bridge->resolveSharedImage($body['fileId'] ?? throw $this->failure('no_file'));
         }
 
-        $this->settings->set($this->key($kind, 'url'), (string) $fofFile->url);
-        $this->settings->set($this->key($kind, 'focus_x'), $this->focus->parse($focusX));
-        $this->settings->set($this->key($kind, 'focus_y'), $this->focus->parse($focusY));
-        $this->settings->set($this->key($kind, 'zoom'), $this->focus->parseZoom($zoom));
+        $items[$at] = ImageList::item(
+            $file,
+            $this->focus->parse($body['focusX'] ?? null),
+            $this->focus->parse($body['focusY'] ?? null),
+            $this->focus->parseZoom($body['zoom'] ?? null)
+        );
 
-        return $this->values($kind);
+        return $this->save($kind, $items);
     }
 
     /**
-     * Re-position the existing default image — no re-upload required.
+     * @param array<string, mixed> $body
      *
-     * @return array<string, mixed>
+     * @return array<int, array<string, mixed>>
      */
-    public function reposition(User $actor, string $kind, mixed $focusX, mixed $focusY, mixed $zoom): array
+    public function reposition(User $actor, string $kind, array $body): array
     {
         $this->assert($actor, $kind);
 
-        if (!$this->settings->get($this->key($kind, 'url'))) {
-            throw new ValidationException([
-                'image' => $this->translator->trans('tryhackx-cover-studio.api.no_default_image'),
-            ]);
-        }
+        $items = $this->list($kind)->all();
+        $at = $this->existing($items, $body['item'] ?? null) ?? throw $this->failure('no_default_image');
 
-        $this->settings->set($this->key($kind, 'focus_x'), $this->focus->parse($focusX));
-        $this->settings->set($this->key($kind, 'focus_y'), $this->focus->parse($focusY));
-        $this->settings->set($this->key($kind, 'zoom'), $this->focus->parseZoom($zoom));
+        $items[$at]['x'] = $this->focus->parse($body['focusX'] ?? null, $items[$at]['x']);
+        $items[$at]['y'] = $this->focus->parse($body['focusY'] ?? null, $items[$at]['y']);
+        $items[$at]['zoom'] = $this->focus->parseZoom($body['zoom'] ?? null, $items[$at]['zoom']);
 
-        return $this->values($kind);
+        return $this->save($kind, $items);
     }
 
     /**
-     * Clear the default image. The underlying shared file intentionally stays
-     * in the media manager — deleting it there is the way to remove it for good.
-     *
-     * @return array<string, mixed>
+     * @return array<int, array<string, mixed>>
      */
-    public function remove(User $actor, string $kind): array
+    public function remove(User $actor, string $kind, mixed $item): array
     {
         $this->assert($actor, $kind);
 
-        $this->settings->set($this->key($kind, 'url'), '');
-        $this->settings->set($this->key($kind, 'focus_x'), Focus::DEFAULT);
-        $this->settings->set($this->key($kind, 'focus_y'), Focus::DEFAULT);
-        $this->settings->set($this->key($kind, 'zoom'), Focus::ZOOM_DEFAULT);
+        $items = $this->list($kind)->all();
+        $at = $this->existing($items, $item);
 
-        return $this->values($kind);
+        if ($at !== null) {
+            unset($items[$at]);
+        }
+
+        return $this->save($kind, $items);
+    }
+
+    public function fileChanged(File $file, bool $gone): void
+    {
+        $this->list('cover')->fileChanged($file, $gone);
+        $this->gallery->list()->fileChanged($file, $gone);
+
+        if ($this->list('avatar')->fileChanged($file, $gone) && $gone) {
+            $this->renderer->render(null);
+        }
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function avatarForForum(): ?array
+    {
+        return $this->renderer->attribute() ?? $this->list('avatar')->all()[0] ?? null;
+    }
+
+    public function renderAvatar(): bool
+    {
+        return $this->renderer->render($this->list('avatar')->all()[0] ?? null);
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $items
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    protected function save(string $kind, array $items): array
+    {
+        $this->list($kind)->save($items);
+
+        if ($kind === 'avatar') {
+            $this->renderAvatar();
+        }
+
+        return $this->list($kind)->all();
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $items
+     */
+    protected function existing(array $items, mixed $item): ?int
+    {
+        if ($item === null || $item === '') {
+            return $items === [] ? null : 0;
+        }
+
+        return is_numeric($item) && isset($items[(int) $item]) ? (int) $item : null;
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $items
+     */
+    protected function position(array $items, string $kind, mixed $item): int
+    {
+        if (self::LIMITS[$kind] === 1) {
+            return 0;
+        }
+
+        if ($item !== null && $item !== '') {
+            return $this->existing($items, $item) ?? throw $this->failure('no_default_image');
+        }
+
+        return count($items) < self::LIMITS[$kind] ? count($items) : throw $this->failure('too_many_defaults', ['{max}' => self::LIMITS[$kind]]);
     }
 
     protected function assert(User $actor, string $kind): void
     {
-        $actor->assertRegistered();
         $actor->assertAdmin();
 
-        if (!in_array($kind, self::KINDS, true)) {
-            throw new ValidationException([
-                'kind' => $this->translator->trans('tryhackx-cover-studio.api.unknown_default_kind'),
-            ]);
+        if (!isset(self::LIMITS[$kind])) {
+            throw $this->failure('unknown_default_kind');
         }
     }
 
-    protected function key(string $kind, string $suffix): string
-    {
-        return "tryhackx-cover-studio.default_{$kind}_{$suffix}";
-    }
-
     /**
-     * The current stored values for $kind, keyed by full setting name — ready
-     * to merge straight into the admin frontend's settings store.
-     *
-     * @return array<string, mixed>
+     * @param array<string, mixed> $parameters
      */
-    protected function values(string $kind): array
+    protected function failure(string $reason, array $parameters = []): ValidationException
     {
-        return [
-            $this->key($kind, 'url')     => (string) $this->settings->get($this->key($kind, 'url'), ''),
-            $this->key($kind, 'focus_x') => (float) $this->settings->get($this->key($kind, 'focus_x'), Focus::DEFAULT),
-            $this->key($kind, 'focus_y') => (float) $this->settings->get($this->key($kind, 'focus_y'), Focus::DEFAULT),
-            $this->key($kind, 'zoom')    => (float) $this->settings->get($this->key($kind, 'zoom'), Focus::ZOOM_DEFAULT),
-        ];
+        return new ValidationException(['image' => $this->translator->trans("tryhackx-cover-studio.api.$reason", $parameters)]);
     }
 }

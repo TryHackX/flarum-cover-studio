@@ -11,20 +11,6 @@
 
 namespace TryHackX\CoverStudio\Support;
 
-/**
- * Request-scoped flag marking that AvatarFocusService is itself writing avatar
- * files, so ClearAvatarFocusOnExternalChange can tell our own re-crops apart
- * from external avatar changes (core uploads, OAuth, other extensions) that
- * must invalidate the stored original.
- *
- * Deliberately a container-managed singleton instance rather than a static
- * property. The container is rebuilt per request on every host — PHP-FPM and
- * persistent runtimes (Octane / RoadRunner / Swoole) alike — so a worker that
- * dies mid-re-crop can never leak a stale "applying" state into the next
- * request, which would otherwise silently disable avatar-original cleanup for
- * the rest of that worker's life. Registered as a singleton in
- * CoverStudioServiceProvider so the service and the listener share one instance.
- */
 class AvatarApplyGuard
 {
     private bool $applying = false;

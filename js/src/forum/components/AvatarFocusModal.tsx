@@ -1,6 +1,7 @@
 import app from 'flarum/forum/app';
 import Button from 'flarum/common/components/Button';
 import type { IInternalModalAttrs } from 'flarum/common/components/Modal';
+import type { ApiPayloadSingle } from 'flarum/common/Store';
 import type User from 'flarum/common/models/User';
 
 import ImageEditorModal, { EditorPosition } from '../../common/components/ImageEditorModal';
@@ -41,7 +42,7 @@ export default class AvatarFocusModal extends ImageEditorModal<AvatarFocusModalA
   }
 
   protected applyResponse(response: unknown) {
-    app.store.pushPayload(response as { data: object });
+    app.store.pushPayload(response as ApiPayloadSingle);
     delete (this.attrs.user as unknown as { avatarColor?: unknown }).avatarColor;
   }
 
@@ -53,8 +54,12 @@ export default class AvatarFocusModal extends ImageEditorModal<AvatarFocusModalA
     return app.translator.trans('tryhackx-cover-studio.forum.avatar.no_original');
   }
 
+  protected maxSize() {
+    return Number(app.forum.attribute('tryhackx-cover-studio.avatar_max_size')) || 2048;
+  }
+
   protected hint() {
-    return app.translator.trans('tryhackx-cover-studio.forum.avatar.hint');
+    return [app.translator.trans('tryhackx-cover-studio.forum.avatar.hint'), ' ', super.hint()];
   }
 
   protected actionItems() {
@@ -64,7 +69,7 @@ export default class AvatarFocusModal extends ImageEditorModal<AvatarFocusModalA
     if (mediaPickerAvailable(user)) {
       items.add(
         'media',
-        <Button className="Button" icon="fas fa-photo-video" disabled={this.loading} onclick={() => openMediaPicker(user, this.useFile.bind(this))}>
+        <Button className="Button" icon="fas fa-photo-video" disabled={this.loading} onclick={() => openMediaPicker(user, this.useFile.bind(this), this.complain.bind(this))}>
           {app.translator.trans('tryhackx-cover-studio.forum.editor.media_button')}
         </Button>,
         50

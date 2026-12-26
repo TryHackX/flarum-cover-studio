@@ -11,21 +11,13 @@
 
 namespace TryHackX\CoverStudio;
 
+use Carbon\Carbon;
 use Flarum\Database\AbstractModel;
 use Flarum\User\User;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\UniqueConstraintViolationException;
+use TryHackX\CoverStudio\Support\Focus;
 
 /**
- * Cover / avatar-focus data for a single user, kept OUT of the hot `users`
- * table so that widening it for millions of rows never slows down the queries
- * that serialise authors on every discussion list.
- *
- * A row exists only for users who actually have a cover or an avatar original
- * (see saveOrPurge()), so on large forums this table stays small and its
- * user_id-keyed lookups are cheap. It is eager-loaded on every User query via
- * the global scope registered in CoverStudioServiceProvider — one batched
- * `WHERE user_id IN (…)` per request, never N+1.
- *
  * @property int         $user_id
  * @property int|null    $cover_file_id
  * @property string|null $cover_url
@@ -33,6 +25,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property float       $cover_focus_x
  * @property float       $cover_focus_y
  * @property float       $cover_zoom
+ * @property float|null  $cover_phone_x
+ * @property float|null  $cover_phone_y
+ * @property float|null  $cover_phone_zoom
  * @property int|null    $avatar_file_id
  * @property string|null $avatar_original_url
  * @property float       $avatar_focus_x
@@ -40,9 +35,33 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property float       $avatar_zoom
  * @property bool        $cover_own
  * @property bool        $avatar_own
+ * @property Carbon|null $cover_changed_at
+ * @property Carbon|null $cover_locked_until
  */
 class CoverStudioUserData extends AbstractModel
 {
+    public const NO_COVER = [
+        'cover_file_id' => null,
+        'cover_own' => false,
+        'cover_url' => null,
+        'cover_thumb_url' => null,
+        'cover_focus_x' => Focus::DEFAULT,
+        'cover_focus_y' => Focus::DEFAULT,
+        'cover_zoom' => Focus::ZOOM_DEFAULT,
+        'cover_phone_x' => null,
+        'cover_phone_y' => null,
+        'cover_phone_zoom' => null,
+    ];
+
+    public const NO_AVATAR = [
+        'avatar_file_id' => null,
+        'avatar_own' => false,
+        'avatar_original_url' => null,
+        'avatar_focus_x' => Focus::DEFAULT,
+        'avatar_focus_y' => Focus::DEFAULT,
+        'avatar_zoom' => Focus::ZOOM_DEFAULT,
+    ];
+
     protected $table = 'cover_studio_user_data';
 
     protected $primaryKey = 'user_id';
@@ -54,44 +73,32 @@ class CoverStudioUserData extends AbstractModel
     protected $guarded = [];
 
     protected $casts = [
-        'user_id'        => 'int',
-        'cover_file_id'  => 'int',
-        'cover_focus_x'  => 'float',
-        'cover_focus_y'  => 'float',
-        'cover_zoom'     => 'float',
-        'avatar_file_id' => 'int',
-        'avatar_focus_x' => 'float',
-        'avatar_focus_y' => 'float',
-        'avatar_zoom'    => 'float',
-        'cover_own'      => 'bool',
-        'avatar_own'     => 'bool',
+        'user_id'            => 'int',
+        'cover_file_id'      => 'int',
+        'cover_focus_x'      => 'float',
+        'cover_focus_y'      => 'float',
+        'cover_zoom'         => 'float',
+        'cover_phone_x'      => 'float',
+        'cover_phone_y'      => 'float',
+        'cover_phone_zoom'   => 'float',
+        'avatar_file_id'     => 'int',
+        'avatar_focus_x'     => 'float',
+        'avatar_focus_y'     => 'float',
+        'avatar_zoom'        => 'float',
+        'cover_own'          => 'bool',
+        'avatar_own'         => 'bool',
+        'cover_changed_at'   => 'datetime',
+        'cover_locked_until' => 'datetime',
     ];
 
-    /**
-     * Process-level memo for tableAvailable().
-     */
     protected static ?bool $tableAvailable = null;
 
-    public function user(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'user_id');
-    }
-
-    /**
-     * Get the companion row for $user, creating (but not persisting) a fresh
-     * one linked to the eager-loaded relation when none exists yet. Callers
-     * mutate the returned instance and finish with saveOrPurge().
-     */
     public static function forUser(User $user): self
     {
         $data = $user->coverStudioData;
 
         if ($data === null) {
-            $data = new self();
-            $data->user_id = $user->id;
-
-            // Keep the in-memory relation in sync so the serializer that runs
-            // right after the write sees the new values without a re-query.
+            $data = self::query()->find($user->id) ?? new self(['user_id' => $user->id]);
             $user->setRelation('coverStudioData', $data);
         }
 
@@ -103,13 +110,23 @@ class CoverStudioUserData extends AbstractModel
         return self::query()->where('cover_file_id', $fileId)->orWhere('avatar_file_id', $fileId)->exists();
     }
 
-    /**
-     * Persist the row, or delete it when it carries neither a cover nor an
-     * avatar original — keeping the table sparse on large forums.
-     */
+    public static function purgeEmpty(): void
+    {
+        self::query()
+            ->whereNull('cover_file_id')
+            ->whereNull('avatar_file_id')
+            ->where(fn ($query) => $query->whereNull('cover_locked_until')->orWhere('cover_locked_until', '<', Carbon::now()))
+            ->delete();
+    }
+
+    public function coverLocked(): bool
+    {
+        return $this->cover_locked_until !== null && $this->cover_locked_until->isFuture();
+    }
+
     public function saveOrPurge(): void
     {
-        if ($this->cover_file_id === null && $this->avatar_file_id === null) {
+        if ($this->cover_file_id === null && $this->avatar_file_id === null && !$this->coverLocked()) {
             if ($this->exists) {
                 $this->delete();
             }
@@ -117,21 +134,22 @@ class CoverStudioUserData extends AbstractModel
             return;
         }
 
-        $this->save();
+        try {
+            $this->save();
+        } catch (UniqueConstraintViolationException) {
+            $this->mergeIntoExisting();
+        }
     }
 
-    /**
-     * Whether the companion table exists yet, memoised for the process.
-     *
-     * Guards the eager-loading global scope against the brief window during an
-     * upgrade where the extension is booted but this migration has not run —
-     * without it, a pending migration could break every User query.
-     *
-     * The connection is taken from a model instance (native
-     * Model::getConnection()) rather than from the User query builder: fetching
-     * it off the builder would route through __call → applyScopes and recurse
-     * back into the very scope that calls this.
-     */
+    protected function mergeIntoExisting(): void
+    {
+        $changes = $this->getDirty();
+
+        $this->newQuery()->whereKey($this->user_id)->update($changes);
+        $this->setRawAttributes($this->newQuery()->findOrFail($this->user_id)->getAttributes(), true);
+        $this->exists = true;
+    }
+
     public static function tableAvailable(): bool
     {
         if (self::$tableAvailable === null) {

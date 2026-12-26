@@ -9,90 +9,80 @@
  * file that was distributed with this source code.
  */
 
+use Flarum\Api\Resource\ForumResource;
 use Flarum\Api\Resource\UserResource;
 use Flarum\Extend;
+use Flarum\Gdpr\Extend\UserData;
 use Flarum\User\Event\AvatarChanged;
 use Flarum\User\User;
 use TryHackX\CoverStudio\Access\UserPolicy;
-use TryHackX\CoverStudio\Api\DefaultImageController;
-use TryHackX\CoverStudio\Api\UserCoverEndpoints;
-use TryHackX\CoverStudio\Api\UserCoverFields;
-use TryHackX\CoverStudio\Console\MigrateSychoCommand;
+use TryHackX\CoverStudio\Api;
+use TryHackX\CoverStudio\Console;
 use TryHackX\CoverStudio\CoverStudioUserData;
 use TryHackX\CoverStudio\Data\CoverStudio;
+use TryHackX\CoverStudio\DefaultAvatarRenderer;
+use TryHackX\CoverStudio\DefaultImageService;
 use TryHackX\CoverStudio\Listener\ClearAvatarFocusOnExternalChange;
 use TryHackX\CoverStudio\Provider\CoverStudioServiceProvider;
+use TryHackX\CoverStudio\Support\UploadLimit;
 
-// Only ever emit http(s) URLs to the frontend — anything else (e.g. a
-// javascript: URI) is silently dropped. Shared by the default cover/avatar.
-$httpUrlOnly = function ($value): string {
-    if (!is_string($value) || $value === '') {
-        return '';
-    }
+$settings = (new Extend\Settings())
+    ->default('tryhackx-cover-studio.max_size', 2048)
+    ->default('tryhackx-cover-studio.uploads_per_day', 30)
+    ->default('tryhackx-cover-studio.cover_height', 220)
+    ->default('tryhackx-cover-studio.cover_height_mobile', 160)
+    ->default('tryhackx-cover-studio.overlay', 'gradient')
+    ->default('tryhackx-cover-studio.show_on_popover', true)
+    ->default('tryhackx-cover-studio.show_on_directory', true)
+    ->default('tryhackx-cover-studio.profile_button', true)
+    ->default('tryhackx-cover-studio.media_picker', true)
+    ->default('tryhackx-cover-studio.shrink_photos', true)
+    ->default('tryhackx-cover-studio.phone_position', true)
+    ->default('tryhackx-cover-studio.avatar_focus', false)
+    ->default('tryhackx-cover-studio.default_covers', '[]')
+    ->default('tryhackx-cover-studio.default_avatars', '[]')
+    ->default('tryhackx-cover-studio.gallery', '[]');
 
-    return in_array(parse_url($value, PHP_URL_SCHEME), ['http', 'https'], true) ? $value : '';
-};
+foreach (['show_on_popover', 'show_on_directory', 'profile_button', 'media_picker', 'shrink_photos', 'phone_position', 'avatar_focus'] as $name) {
+    $settings->serializeToForum("tryhackx-cover-studio.$name", "tryhackx-cover-studio.$name", 'boolval');
+}
+
+$settings
+    ->serializeToForum('tryhackx-cover-studio.cover_height', 'tryhackx-cover-studio.cover_height', 'intval')
+    ->serializeToForum('tryhackx-cover-studio.cover_height_mobile', 'tryhackx-cover-studio.cover_height_mobile', 'intval')
+    ->serializeToForum('tryhackx-cover-studio.max_size', 'tryhackx-cover-studio.max_size', fn () => resolve(UploadLimit::class)->cover())
+    ->serializeToForum('tryhackx-cover-studio.avatar_max_size', 'tryhackx-cover-studio.avatar_max_size', fn () => resolve(UploadLimit::class)->avatar())
+    ->serializeToForum('tryhackx-cover-studio.overlay', 'tryhackx-cover-studio.overlay', fn ($value) => in_array($value, ['none', 'gradient', 'darken'], true) ? $value : 'gradient')
+    ->serializeToForum('tryhackx-cover-studio.default_covers', 'tryhackx-cover-studio.default_covers', fn () => resolve(DefaultImageService::class)->list('cover')->all())
+    ->serializeToForum('tryhackx-cover-studio.default_avatar', DefaultAvatarRenderer::KEY, fn () => resolve(DefaultImageService::class)->avatarForForum());
 
 return [
     (new Extend\Frontend('forum'))
-        ->js(__DIR__ . '/js/dist/forum.js')
-        ->css(__DIR__ . '/less/forum.less'),
+        ->js(__DIR__.'/js/dist/forum.js')
+        ->jsDirectory(__DIR__.'/js/dist/forum')
+        ->css(__DIR__.'/less/forum.less')
+        ->route('/cover-studio/recent', 'cover-studio.recent'),
 
     (new Extend\Frontend('admin'))
-        ->js(__DIR__ . '/js/dist/admin.js')
-        ->css(__DIR__ . '/less/admin.less'),
+        ->js(__DIR__.'/js/dist/admin.js')
+        ->css(__DIR__.'/less/admin.less'),
 
-    new Extend\Locales(__DIR__ . '/locale'),
+    new Extend\Locales(__DIR__.'/locale'),
 
-    // Cover/avatar data lives in the companion table (see CoverStudioUserData),
-    // reached through this relation. It is eager-loaded on every User query by
-    // the global scope in CoverStudioServiceProvider, so serialising authors in
-    // discussion lists never triggers an N+1.
+    $settings,
+
     (new Extend\Model(User::class))
         ->hasOne('coverStudioData', CoverStudioUserData::class, 'user_id'),
 
     (new Extend\ApiResource(UserResource::class))
-        ->fields(UserCoverFields::class)
-        ->endpoints(UserCoverEndpoints::class),
+        ->fields(Api\UserCoverFields::class)
+        ->endpoints(Api\UserCoverEndpoints::class),
+
+    (new Extend\ApiResource(ForumResource::class))
+        ->fields(Api\ForumFields::class),
 
     (new Extend\Policy())
         ->modelPolicy(User::class, UserPolicy::class),
-
-    (new Extend\Settings())
-        ->default('tryhackx-cover-studio.max_size', 2048)
-        ->default('tryhackx-cover-studio.cover_height', 220)
-        ->default('tryhackx-cover-studio.cover_height_mobile', 160)
-        ->default('tryhackx-cover-studio.show_on_popover', true)
-        ->default('tryhackx-cover-studio.show_on_directory', true)
-        ->default('tryhackx-cover-studio.media_picker', true)
-        ->default('tryhackx-cover-studio.avatar_focus', false)
-        ->default('tryhackx-cover-studio.overlay', 'gradient')
-        ->default('tryhackx-cover-studio.default_cover_url', '')
-        ->default('tryhackx-cover-studio.default_cover_focus_x', 50)
-        ->default('tryhackx-cover-studio.default_cover_focus_y', 50)
-        ->default('tryhackx-cover-studio.default_cover_zoom', 1)
-        ->default('tryhackx-cover-studio.default_avatar_url', '')
-        ->default('tryhackx-cover-studio.default_avatar_focus_x', 50)
-        ->default('tryhackx-cover-studio.default_avatar_focus_y', 50)
-        ->default('tryhackx-cover-studio.default_avatar_zoom', 1)
-        ->serializeToForum('tryhackx-cover-studio.max_size', 'tryhackx-cover-studio.max_size', 'intval')
-        ->serializeToForum('tryhackx-cover-studio.cover_height', 'tryhackx-cover-studio.cover_height', 'intval')
-        ->serializeToForum('tryhackx-cover-studio.cover_height_mobile', 'tryhackx-cover-studio.cover_height_mobile', 'intval')
-        ->serializeToForum('tryhackx-cover-studio.show_on_popover', 'tryhackx-cover-studio.show_on_popover', 'boolval')
-        ->serializeToForum('tryhackx-cover-studio.show_on_directory', 'tryhackx-cover-studio.show_on_directory', 'boolval')
-        ->serializeToForum('tryhackx-cover-studio.media_picker', 'tryhackx-cover-studio.media_picker', 'boolval')
-        ->serializeToForum('tryhackx-cover-studio.avatar_focus', 'tryhackx-cover-studio.avatar_focus', 'boolval')
-        ->serializeToForum('tryhackx-cover-studio.overlay', 'tryhackx-cover-studio.overlay', function ($value) {
-            return in_array($value, ['none', 'gradient', 'darken'], true) ? $value : 'gradient';
-        })
-        ->serializeToForum('tryhackx-cover-studio.default_cover_url', 'tryhackx-cover-studio.default_cover_url', $httpUrlOnly)
-        ->serializeToForum('tryhackx-cover-studio.default_cover_focus_x', 'tryhackx-cover-studio.default_cover_focus_x', 'floatval')
-        ->serializeToForum('tryhackx-cover-studio.default_cover_focus_y', 'tryhackx-cover-studio.default_cover_focus_y', 'floatval')
-        ->serializeToForum('tryhackx-cover-studio.default_cover_zoom', 'tryhackx-cover-studio.default_cover_zoom', 'floatval')
-        ->serializeToForum('tryhackx-cover-studio.default_avatar_url', 'tryhackx-cover-studio.default_avatar_url', $httpUrlOnly)
-        ->serializeToForum('tryhackx-cover-studio.default_avatar_focus_x', 'tryhackx-cover-studio.default_avatar_focus_x', 'floatval')
-        ->serializeToForum('tryhackx-cover-studio.default_avatar_focus_y', 'tryhackx-cover-studio.default_avatar_focus_y', 'floatval')
-        ->serializeToForum('tryhackx-cover-studio.default_avatar_zoom', 'tryhackx-cover-studio.default_avatar_zoom', 'floatval'),
 
     (new Extend\Event())
         ->listen(AvatarChanged::class, ClearAvatarFocusOnExternalChange::class),
@@ -101,17 +91,21 @@ return [
         ->register(CoverStudioServiceProvider::class),
 
     (new Extend\Console())
-        ->command(MigrateSychoCommand::class),
+        ->command(Console\MigrateSychoCommand::class)
+        ->command(Console\RefreshUrlsCommand::class),
 
     (new Extend\Conditional())
         ->whenExtensionEnabled('flarum-gdpr', fn () => [
-            (new \Flarum\Gdpr\Extend\UserData())->addType(CoverStudio::class),
+            (new UserData())->addType(CoverStudio::class),
         ]),
 
-    // Admin-only endpoints for the forum-wide default cover / avatar image.
-    // A single controller switches on the HTTP method (see DefaultImageController).
     (new Extend\Routes('api'))
-        ->post('/cover-studio/default/{kind}', 'coverStudio.default.set', DefaultImageController::class)
-        ->patch('/cover-studio/default/{kind}', 'coverStudio.default.reposition', DefaultImageController::class)
-        ->delete('/cover-studio/default/{kind}', 'coverStudio.default.remove', DefaultImageController::class),
+        ->post('/cover-studio/default/{kind}', 'coverStudio.default.set', Api\DefaultImageController::class)
+        ->patch('/cover-studio/default/{kind}', 'coverStudio.default.reposition', Api\DefaultImageController::class)
+        ->delete('/cover-studio/default/{kind}', 'coverStudio.default.remove', Api\DefaultImageController::class)
+        ->post('/cover-studio/gallery', 'coverStudio.gallery.add', Api\GalleryController::class)
+        ->delete('/cover-studio/gallery/{id:[0-9]+}', 'coverStudio.gallery.remove', Api\GalleryController::class)
+        ->get('/cover-studio/recent', 'coverStudio.recent', Api\RecentCoversController::class)
+        ->get('/cover-studio/storage', 'coverStudio.storage', Api\StorageController::class)
+        ->post('/cover-studio/storage', 'coverStudio.storage.delete', Api\StorageController::class),
 ];

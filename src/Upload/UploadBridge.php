@@ -11,42 +11,27 @@
 
 namespace TryHackX\CoverStudio\Upload;
 
-use Flarum\Foundation\Paths;
 use Flarum\Foundation\ValidationException;
+use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\User\User;
+use FoF\Upload\Adapters\Flysystem;
 use FoF\Upload\Contracts\Template;
 use FoF\Upload\Events;
 use FoF\Upload\File;
 use FoF\Upload\Helpers\Util;
+use FoF\Upload\Processors\ImageProcessor;
 use FoF\Upload\Repositories\FileRepository;
 use GuzzleHttp\Client;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Support\Arr;
-use League\Flysystem\Filesystem;
+use Intervention\Image\ImageManager;
 use League\Flysystem\FilesystemException;
-use League\Flysystem\Local\LocalFilesystemAdapter;
 use Psr\Http\Message\UploadedFileInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use TryHackX\CoverStudio\Support\RateCounter;
 
-/**
- * Bridges Cover Studio with the fof/upload pipeline.
- *
- * Uploads go through the exact same machinery as regular fof/upload files
- * (temp staging, magic-byte mime detection, ImageProcessor via events —
- * orientation fix, dimensions, thumbnails, optional watermark/resize, and the
- * configured storage adapter), so the resulting File rows behave identically
- * in the media manager ("My Media").
- *
- * The one deliberate difference from FoF's own UploadHandler: the File is
- * owned by the PROFILE OWNER (not the acting moderator), because the cover
- * lifecycle must follow the profile owner's media library.
- */
 class UploadBridge
 {
-    /**
-     * Real (magic-byte) mime types accepted for covers and avatar originals.
-     */
     public const ALLOWED_MIMES = [
         'image/jpeg',
         'image/png',
@@ -56,27 +41,20 @@ class UploadBridge
 
     protected const UPLOADS_PER_MINUTE = 6;
 
-    protected const UPLOADS_PER_DAY = 30;
-
     public function __construct(
         protected Dispatcher $events,
         protected Util $util,
         protected FileRepository $files,
         protected TranslatorInterface $translator,
-        protected Paths $paths,
         protected Client $http,
-        protected RateCounter $counter
+        protected RateCounter $counter,
+        protected SettingsRepositoryInterface $settings,
+        protected ImageManager $imageManager,
+        protected ImageProcessor $processor
     ) {
     }
 
     /**
-     * Push an uploaded image through the fof/upload pipeline.
-     *
-     * @param UploadedFileInterface $uploadedFile the raw PSR-7 upload
-     * @param User                  $actor        who performs the action (permission subject for throttling/events)
-     * @param User                  $owner        whose media library the file lands in
-     * @param bool                  $shared       store as a shared media file (forum-wide, admin managed)
-     *
      * @throws ValidationException
      */
     public function uploadImage(UploadedFileInterface $uploadedFile, User $actor, User $owner, bool $shared = false): File
@@ -85,8 +63,6 @@ class UploadBridge
 
         $upload = $this->files->moveUploadedFileToTemp($uploadedFile);
 
-        // fof/upload returns null when the temp file could not be created/moved
-        // (full disk, permissions) — a clean validation error instead of a 500.
         if ($upload === null) {
             throw new ValidationException([
                 'upload' => $this->translator->trans('tryhackx-cover-studio.api.upload_failed'),
@@ -106,25 +82,23 @@ class UploadBridge
             $adapter = $this->util->getAdapter(Arr::get($mimeConfiguration, 'adapter'));
 
             if (!$adapter || !$adapter->forMime($mime)) {
-                // The forum's fof/upload mime configuration does not route
-                // images to any storage adapter — an admin configuration issue.
                 throw new ValidationException([
                     'upload' => $this->translator->trans('tryhackx-cover-studio.api.no_adapter'),
                 ]);
             }
 
-            $file = $this->files->createFileFromUpload($upload, $owner, $mime);
-
-            // Explicitly pin ownership to the profile owner. (createFileFromUpload
-            // already does this via $owner, but being explicit guards against
-            // upstream signature changes — ownership is security-relevant here.)
-            $file->actor_id = $owner->id;
+            $file = $this->files->createFileFromUpload($upload, $owner, $mime, false, $shared);
+            $file->actor_id = $shared ? null : $owner->id;
             $file->hidden = false;
             $file->shared = $shared;
 
             $this->events->dispatch(
                 new Events\File\WillBeUploaded($actor, $file, $upload, $mime)
             );
+
+            if ($mime === 'image/webp' && $file->thumbnailContent === null) {
+                $this->drawThumbnail($file, (string) file_get_contents($upload->getRealPath()));
+            }
 
             $response = $adapter->upload(
                 $file,
@@ -165,13 +139,6 @@ class UploadBridge
         }
     }
 
-    /**
-     * Resolve a media-manager file id into a File usable as a cover or avatar
-     * original for $owner: it must exist, belong to the owner's personal
-     * library (not shared, not private-shared) and be a supported raster
-     * image. Every failure mode gets the same generic error — no information
-     * leaks about other users' file ids.
-     */
     public function resolveUserImage(mixed $fileId, User $owner): File
     {
         $file = is_numeric($fileId) ? File::query()->find((int) $fileId) : null;
@@ -190,12 +157,6 @@ class UploadBridge
         return $file;
     }
 
-    /**
-     * Resolve a media-manager file id into a File usable as a forum-wide
-     * default image: it must exist, be a SHARED file and a supported raster
-     * image. Callers must already have asserted admin — this is only reached
-     * from the admin default cover/avatar picker.
-     */
     public function resolveSharedImage(mixed $fileId): File
     {
         $file = is_numeric($fileId) ? File::query()->find((int) $fileId) : null;
@@ -203,6 +164,7 @@ class UploadBridge
         if (
             $file === null
             || !$file->shared
+            || $file->hidden
             || !in_array($file->type, self::ALLOWED_MIMES, true)
         ) {
             throw new ValidationException([
@@ -213,40 +175,33 @@ class UploadBridge
         return $file;
     }
 
-    /**
-     * Read the raw bytes of a previously uploaded file back from storage.
-     *
-     * Local files are read straight from disk; remote adapters (S3, Imgur,
-     * Qiniu, custom) are fetched over HTTP from the stored URL with strict
-     * limits. Returns null when the file cannot be retrieved.
-     */
     public function readFileContents(File $file): ?string
     {
-        if (in_array($file->upload_method, ['local', null, ''], true)) {
-            $filesystem = new Filesystem(
-                new LocalFilesystemAdapter($this->localFilesRoot())
-            );
+        try {
+            $adapter = $this->util->getStorageAdapterForFile($file);
 
-            try {
-                // League's path normalizer converts Windows-style backslashes
-                // (fof's Local adapter stores DIRECTORY_SEPARATOR paths).
-                return $filesystem->read(str_replace('\\', '/', $file->path));
-            } catch (FilesystemException) {
-                return null;
-            }
+            return $adapter instanceof Flysystem ? $adapter->read($file) : $this->fetchRemote((string) $file->url);
+        } catch (FilesystemException|ValidationException) {
+            return null;
         }
-
-        return $this->fetchRemote($file->url);
     }
 
-    /**
-     * Absolute path to fof/upload's local storage root. Kept in one place so
-     * the assumption about fof's on-disk layout is easy to find and update if
-     * it ever changes.
-     */
-    protected function localFilesRoot(): string
+    public function drawThumbnail(File $file, string $bytes): bool
     {
-        return $this->paths->public . '/assets/files';
+        if (!$this->settings->get('fof-upload.generateThumbnails')) {
+            return false;
+        }
+
+        try {
+            $image = $this->imageManager->read($bytes);
+            $file->image_width ??= $image->width();
+            $file->image_height ??= $image->height();
+            $this->processor->generateThumbnail($file, $image, $file->type === 'image/webp' ? 'image/jpeg' : $file->type);
+        } catch (\Throwable) {
+            return false;
+        }
+
+        return $file->thumbnailContent !== null;
     }
 
     protected function fetchRemote(string $url): ?string
@@ -256,8 +211,6 @@ class UploadBridge
         }
 
         try {
-            // Limits kept explicit at the call site: they are the SSRF/abuse
-            // guard for fetching a remote-adapter (S3/Imgur/…) file back.
             $response = $this->http->get($url, [
                 'timeout'         => 15,
                 'allow_redirects' => ['max' => 3],
@@ -272,8 +225,6 @@ class UploadBridge
             return null;
         }
 
-        // Cap the download at 32 MB — originals were size-validated on upload,
-        // so anything larger indicates a misbehaving remote.
         $body = $response->getBody();
         $contents = '';
 
@@ -298,7 +249,9 @@ class UploadBridge
             $this->refuse('too_many_uploads');
         }
 
-        if ($this->counter->hit('uploads-today', $owner->id, 86400) > self::UPLOADS_PER_DAY) {
+        $daily = (int) $this->settings->get('tryhackx-cover-studio.uploads_per_day');
+
+        if ($daily > 0 && $this->counter->hit('uploads-today', $owner->id, 86400) > $daily) {
             $this->refuse('too_many_uploads_today');
         }
     }

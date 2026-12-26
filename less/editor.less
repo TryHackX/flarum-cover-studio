@@ -1,7 +1,3 @@
-// ---------------------------------------------------------------------------
-// Focal point editor (shared by cover + avatar modals)
-// ---------------------------------------------------------------------------
-
 .CoverStudio-FocusArea {
   position: relative;
   width: 100%;
@@ -71,10 +67,6 @@
   }
 }
 
-// ---------------------------------------------------------------------------
-// Editor modal chrome
-// ---------------------------------------------------------------------------
-
 .CoverStudio-Editor {
   &-empty {
     display: flex;
@@ -95,6 +87,17 @@
   &-frames {
     display: grid;
     gap: 12px;
+
+    @media @tablet-up {
+      &--two {
+        grid-template-columns: 320px 1fr;
+        gap: 14px 28px;
+      }
+    }
+  }
+
+  &-side {
+    align-self: center;
   }
 
   &-frame {
@@ -106,9 +109,49 @@
       color: var(--muted-color);
     }
 
+    &--desktop {
+      grid-column: ~'1 / -1';
+    }
+
     &--mobile {
       width: ~'min(100%, 320px)';
     }
+  }
+
+  &-frame--mobile .Checkbox {
+    margin: 8px 0 0;
+  }
+
+  &-locked {
+    margin: 12px 0 0;
+    text-align: center;
+  }
+
+  &-removal {
+    margin: 16px 0 0;
+    padding: 12px 16px;
+    border: 1px solid ~'color-mix(in srgb, currentColor 25%, transparent)';
+    border-radius: var(--border-radius);
+
+    legend {
+      margin: 0;
+      padding: 0 6px;
+      font-size: 14px;
+      font-weight: bold;
+      border: 0;
+      width: auto;
+    }
+
+    .checkbox {
+      display: block;
+      margin: 6px 0;
+    }
+  }
+
+  &-removalButtons {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
   }
 
   &-dragHint {
@@ -171,9 +214,6 @@
     gap: 8px;
     margin-top: 14px;
 
-    // These sit on the modal body background, where the default flat button
-    // color can be nearly invisible in some themes (both light and dark).
-    // A currentColor-derived border keeps them visible in every palette.
     .Button {
       background: var(--control-bg);
       color: var(--control-color);
@@ -197,6 +237,49 @@
 
     .Button {
       min-width: 200px;
+    }
+  }
+}
+
+.CoverStudio-Gallery {
+  margin-top: 18px;
+
+  h4 {
+    margin: 0 0 8px;
+    font-size: 14px;
+  }
+
+  &-images {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 8px;
+  }
+
+  &-image {
+    aspect-ratio: ~'390 / 215';
+    padding: 0;
+    overflow: hidden;
+    border: 2px solid transparent;
+    border-radius: var(--border-radius);
+    background: var(--control-bg);
+    cursor: pointer;
+
+    img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    &:hover,
+    &:focus-visible {
+      border-color: var(--primary-color);
+      outline: none;
+    }
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: default;
     }
   }
 }

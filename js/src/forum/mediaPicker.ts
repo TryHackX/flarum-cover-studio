@@ -1,68 +1,58 @@
 import app from 'flarum/forum/app';
 import type User from 'flarum/common/models/User';
+import type Mithril from 'mithril';
 
-// fof/upload is a hard composer dependency, so its bundle is guaranteed to be
-// loaded before ours; these resolve through the module registry at load time.
-// Guarded below anyway, in case the extension is disabled.
 import FileManagerModal from 'ext:fof/upload/forum/components/FileManagerModal';
 import Uploader from 'ext:fof/upload/forum/handler/Uploader';
 
-/**
- * Whether the "choose from My Media" flow can be offered for $user's profile:
- * fof/upload's frontend must be active, the admin must not have disabled the
- * picker, and the acting user must be allowed to browse the target user's
- * media library.
- */
+import { IMAGE_TYPES } from '../common/util';
+
 export function mediaPickerAvailable(user: User): boolean {
-  if (!app.forum.attribute('tryhackx-cover-studio.media_picker')) return false;
+  const viewer = app.session.user;
+
+  if (!viewer || !app.forum.attribute('tryhackx-cover-studio.media_picker')) return false;
   if (!('fof-upload' in flarum.extensions) || !FileManagerModal || !Uploader) return false;
 
-  const sessionUser = app.session.user;
-  if (!sessionUser) return false;
-
-  return user.id() === sessionUser.id() || !!sessionUser.attribute('fof-upload-viewOthersMediaLibrary');
+  return user === viewer || !!viewer.attribute('fof-upload-viewOthersMediaLibrary');
 }
 
-/**
- * Open fof/upload's media manager as a single-image picker (stacked on top of
- * the current modal) and hand the chosen file id to the callback.
- */
-export function openMediaPicker(user: User, onSelect: (fileId: string) => void): void {
+export function openMediaPicker(user: User, onselect: (fileId: string) => void, onrefuse: (reason: Mithril.Children) => void): void {
   app.modal.show(
     FileManagerModal,
     {
       uploader: new Uploader(),
       user,
+      hideUser: user !== app.session.user,
       hideShared: true,
       multiSelect: false,
       restrictFileType: 'image',
-      onSelect: (fileIds: string[]) => {
-        if (fileIds.length) onSelect(fileIds[0]);
+      onSelect: ([id]: string[]) => {
+        if (!id) return;
+
+        const file = app.store.getById('files', id) as { type?: () => string } | undefined;
+
+        if (file?.type && !IMAGE_TYPES.includes(file.type())) {
+          onrefuse(app.translator.trans('tryhackx-cover-studio.lib.editor.wrong_type'));
+        } else {
+          onselect(id);
+        }
       },
     },
     true
   );
 
-  // The modal's focus trap auto-focuses the first tabbable control — the
-  // Upload button — which then sits in its :focus state with no pointer
-  // anywhere near it. Hand the initial focus to the dialog itself instead;
-  // Tab still reaches the button as the first stop. Retried briefly because
-  // the trap activates after the modal's fade-in.
-  const stealFocus = (attempt: number): void => {
-    const active = document.activeElement as HTMLElement | null;
+  moveFocusOffUploadButton();
+}
 
-    if (active?.closest('.fof-modal-buttons')) {
-      const dialog = document.querySelector<HTMLElement>('.fof-file-manager-modal .Modal-content');
+function moveFocusOffUploadButton(attempt = 0): void {
+  setTimeout(() => {
+    const dialog = document.querySelector<HTMLElement>('.fof-file-manager-modal .Modal-content');
 
-      if (dialog) {
-        dialog.tabIndex = -1;
-        dialog.focus({ preventScroll: true });
-        return;
-      }
+    if (dialog && document.activeElement?.closest('.fof-modal-buttons')) {
+      dialog.tabIndex = -1;
+      dialog.focus({ preventScroll: true });
+    } else if (attempt < 5) {
+      moveFocusOffUploadButton(attempt + 1);
     }
-
-    if (attempt < 5) setTimeout(() => stealFocus(attempt + 1), 150);
-  };
-
-  setTimeout(() => stealFocus(0), 120);
+  }, 150);
 }

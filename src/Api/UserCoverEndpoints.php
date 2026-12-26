@@ -18,137 +18,78 @@ use Illuminate\Support\Arr;
 use TryHackX\CoverStudio\AvatarFocusService;
 use TryHackX\CoverStudio\CoverService;
 
-/**
- * Custom endpoints on the users resource. All authorization happens inside
- * the services (assertRegistered + policy checks); $context->model is already
- * visibility-scoped by UserResource::scope().
- *
- * Routes are namespaced under /cover-studio so they can never collide with
- * sycho/flarum-profile-cover's /users/{id}/cover while both are installed.
- *
- * IMPORTANT: no constructor dependencies here. Endpoint classes are
- * instantiated while API routes are populated — i.e. DURING the resolution of
- * the UrlGenerator singleton. The services below transitively require
- * fof/upload's FileRepository (which itself needs the UrlGenerator), so
- * injecting them in the constructor creates a circular container resolution
- * that crashes boot. They are resolved lazily inside the actions instead —
- * per request, long after boot has completed.
- */
 class UserCoverEndpoints
 {
-    protected function covers(): CoverService
-    {
-        return resolve(CoverService::class);
-    }
-
-    protected function avatarFocus(): AvatarFocusService
-    {
-        return resolve(AvatarFocusService::class);
-    }
+    use ReadsUpload;
 
     public function __invoke(): array
     {
         return [
-            // Set a cover: multipart upload ("cover" file field) or JSON body
-            // with "fileId" to reuse an existing media-manager file.
             Endpoint\Endpoint::make('coverStudio.cover.set')
                 ->route('POST', '/{id}/cover-studio')
-                ->action(function (Context $context) {
-                    /** @var User $user */
-                    $user = $context->model;
-                    $actor = $context->getActor();
-                    $body = (array) $context->request->getParsedBody();
-
-                    $file = Arr::get($context->request->getUploadedFiles(), 'cover');
+                ->action(function (Context $context): User {
+                    [$actor, $user, $body, $position] = $this->read($context);
+                    $file = $this->upload($context->request, 'cover', ['fileId', 'galleryId']);
+                    $covers = resolve(CoverService::class);
 
                     if ($file !== null) {
-                        return $this->covers()->uploadAndSet(
-                            $actor,
-                            $user,
-                            $file,
-                            Arr::get($body, 'focusX'),
-                            Arr::get($body, 'focusY'),
-                            Arr::get($body, 'zoom')
-                        );
+                        return $covers->uploadAndSet($actor, $user, $file, ...$position);
                     }
 
-                    return $this->covers()->attachExisting(
-                        $actor,
-                        $user,
-                        Arr::get($body, 'fileId'),
-                        Arr::get($body, 'focusX'),
-                        Arr::get($body, 'focusY'),
-                        Arr::get($body, 'zoom')
-                    );
+                    return is_numeric($body['galleryId'] ?? null)
+                        ? $covers->attachFromGallery($actor, $user, $body['galleryId'], ...$position)
+                        : $covers->attachExisting($actor, $user, $body['fileId'] ?? null, ...$position);
                 }),
 
-            // Re-position the existing cover (no re-upload).
             Endpoint\Endpoint::make('coverStudio.cover.focus')
                 ->route('PATCH', '/{id}/cover-studio')
-                ->action(function (Context $context) {
-                    $body = (array) $context->request->getParsedBody();
+                ->action(function (Context $context): User {
+                    [$actor, $user, $body] = $this->read($context);
 
-                    return $this->covers()->setFocus(
-                        $context->getActor(),
-                        $context->model,
-                        Arr::get($body, 'focusX'),
-                        Arr::get($body, 'focusY'),
-                        Arr::get($body, 'zoom')
-                    );
+                    return resolve(CoverService::class)->setFocus($actor, $user, $body);
                 }),
 
-            // Detach the cover (the file stays in the media manager).
             Endpoint\Endpoint::make('coverStudio.cover.remove')
                 ->route('DELETE', '/{id}/cover-studio')
-                ->action(function (Context $context) {
-                    return $this->covers()->remove($context->getActor(), $context->model);
+                ->action(function (Context $context): User {
+                    [$actor, $user, $body] = $this->read($context);
+
+                    return resolve(CoverService::class)->remove($actor, $user, $body['lockDays'] ?? null);
                 }),
 
-            // Set the avatar with focal-point support: multipart upload
-            // ("avatar" file field) or JSON body with "fileId" to reuse an
-            // existing media-manager image as the source/original.
+            Endpoint\Endpoint::make('coverStudio.cover.unlock')
+                ->route('DELETE', '/{id}/cover-studio/lock')
+                ->action(fn (Context $context): User => resolve(CoverService::class)->unlock($context->getActor(), $context->model)),
+
             Endpoint\Endpoint::make('coverStudio.avatar.set')
                 ->route('POST', '/{id}/cover-studio/avatar')
-                ->action(function (Context $context) {
-                    $body = (array) $context->request->getParsedBody();
+                ->action(function (Context $context): User {
+                    [$actor, $user, $body, $position] = $this->read($context);
+                    $file = $this->upload($context->request, 'avatar', ['fileId']);
+                    $avatars = resolve(AvatarFocusService::class);
 
-                    $file = Arr::get($context->request->getUploadedFiles(), 'avatar');
-
-                    if ($file !== null) {
-                        return $this->avatarFocus()->uploadAndSet(
-                            $context->getActor(),
-                            $context->model,
-                            $file,
-                            Arr::get($body, 'focusX'),
-                            Arr::get($body, 'focusY'),
-                            Arr::get($body, 'zoom')
-                        );
-                    }
-
-                    return $this->avatarFocus()->attachExisting(
-                        $context->getActor(),
-                        $context->model,
-                        Arr::get($body, 'fileId'),
-                        Arr::get($body, 'focusX'),
-                        Arr::get($body, 'focusY'),
-                        Arr::get($body, 'zoom')
-                    );
+                    return $file !== null
+                        ? $avatars->uploadAndSet($actor, $user, $file, ...$position)
+                        : $avatars->attachExisting($actor, $user, $body['fileId'] ?? null, ...$position);
                 }),
 
-            // Move the avatar focal point — server re-crops from the original.
             Endpoint\Endpoint::make('coverStudio.avatar.focus')
                 ->route('PATCH', '/{id}/cover-studio/avatar')
-                ->action(function (Context $context) {
-                    $body = (array) $context->request->getParsedBody();
+                ->action(function (Context $context): User {
+                    [$actor, $user, , $position] = $this->read($context);
 
-                    return $this->avatarFocus()->setFocus(
-                        $context->getActor(),
-                        $context->model,
-                        Arr::get($body, 'focusX'),
-                        Arr::get($body, 'focusY'),
-                        Arr::get($body, 'zoom')
-                    );
+                    return resolve(AvatarFocusService::class)->setFocus($actor, $user, ...$position);
                 }),
         ];
+    }
+
+    /**
+     * @return array{User, User, array<string, mixed>, array{mixed, mixed, mixed}}
+     */
+    protected function read(Context $context): array
+    {
+        $body = (array) $context->request->getParsedBody();
+
+        return [$context->getActor(), $context->model, $body, [Arr::get($body, 'focusX'), Arr::get($body, 'focusY'), Arr::get($body, 'zoom')]];
     }
 }

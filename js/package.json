@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "webpack --mode development --watch",
     "build": "webpack --mode production",
-    "format": "prettier --write src"
+    "format": "prettier --write src",
+    "check-typings": "tsc --noEmit --emitDeclarationOnly false"
   },
   "devDependencies": {
     "flarum-tsconfig": "^2.0.0",
