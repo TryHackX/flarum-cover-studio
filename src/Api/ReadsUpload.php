@@ -1,14 +1,5 @@
 <?php
 
-/*
- * This file is part of tryhackx/flarum-cover-studio.
- *
- * Copyright (c) TryHackX.
- *
- * For the full copyright and license information, please view the LICENSE
- * file that was distributed with this source code.
- */
-
 namespace TryHackX\CoverStudio\Api;
 
 use Flarum\Foundation\ValidationException;
@@ -20,10 +11,7 @@ use Psr\Http\Message\UploadedFileInterface;
 trait ReadsUpload
 {
     /**
-     * The uploaded file, or null when the request picks one by number instead.
-     *
      * @param list<string> $numbers
-     *
      * @throws ValidationException
      */
     protected function upload(ServerRequestInterface $request, string $field, array $numbers): ?UploadedFileInterface

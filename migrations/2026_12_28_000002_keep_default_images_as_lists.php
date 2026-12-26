@@ -1,14 +1,5 @@
 <?php
 
-/*
- * This file is part of tryhackx/flarum-cover-studio.
- *
- * Copyright (c) TryHackX.
- *
- * For the full copyright and license information, please view the LICENSE
- * file that was distributed with this source code.
- */
-
 use Illuminate\Database\Schema\Builder;
 
 $key = fn (string $name): string => "tryhackx-cover-studio.default_$name";

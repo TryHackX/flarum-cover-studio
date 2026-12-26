@@ -1,14 +1,5 @@
 <?php
 
-/*
- * This file is part of tryhackx/flarum-cover-studio.
- *
- * Copyright (c) TryHackX.
- *
- * For the full copyright and license information, please view the LICENSE
- * file that was distributed with this source code.
- */
-
 namespace TryHackX\CoverStudio;
 
 use Flarum\Foundation\ValidationException;
@@ -43,7 +34,6 @@ class DefaultImageService
 
     /**
      * @param array<string, mixed> $body
-     *
      * @return array<int, array<string, mixed>>
      */
     public function set(User $actor, string $kind, ?UploadedFileInterface $upload, array $body): array
@@ -72,7 +62,6 @@ class DefaultImageService
 
     /**
      * @param array<string, mixed> $body
-     *
      * @return array<int, array<string, mixed>>
      */
     public function reposition(User $actor, string $kind, array $body): array
@@ -131,7 +120,6 @@ class DefaultImageService
 
     /**
      * @param array<int, array<string, mixed>> $items
-     *
      * @return array<int, array<string, mixed>>
      */
     protected function save(string $kind, array $items): array

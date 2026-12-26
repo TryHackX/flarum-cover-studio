@@ -1,14 +1,5 @@
 <?php
 
-/*
- * This file is part of tryhackx/flarum-cover-studio.
- *
- * Copyright (c) TryHackX.
- *
- * For the full copyright and license information, please view the LICENSE
- * file that was distributed with this source code.
- */
-
 namespace TryHackX\CoverStudio\Support;
 
 use Flarum\Foundation\ValidationException;
@@ -40,7 +31,6 @@ class Focus
 
     /**
      * @param mixed $value
-     *
      * @throws ValidationException
      */
     public function parse(mixed $value, float $default = self::DEFAULT): float
@@ -50,7 +40,6 @@ class Focus
 
     /**
      * @param mixed $value
-     *
      * @throws ValidationException
      */
     public function parseZoom(mixed $value, float $default = self::ZOOM_DEFAULT): float
@@ -59,12 +48,8 @@ class Focus
     }
 
     /**
-     * The phone's own position from a request: null when it follows the main one.
-     *
      * @param mixed $value
-     *
      * @return array{float, float, float}|null
-     *
      * @throws ValidationException
      */
     public function parsePhone(mixed $value): ?array

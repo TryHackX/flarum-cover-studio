@@ -1,14 +1,5 @@
 <?php
 
-/*
- * This file is part of tryhackx/flarum-cover-studio.
- *
- * Copyright (c) TryHackX.
- *
- * For the full copyright and license information, please view the LICENSE
- * file that was distributed with this source code.
- */
-
 namespace TryHackX\CoverStudio\Api;
 
 use Carbon\Carbon;
@@ -92,7 +83,6 @@ class StorageController implements RequestHandlerInterface
 
     /**
      * @param array<int, mixed> $ids
-     *
      * @return list<int>
      */
     protected function delete(array $ids): array
