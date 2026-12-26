@@ -14,11 +14,13 @@ namespace TryHackX\CoverStudio\Provider;
 use Flarum\Foundation\AbstractServiceProvider;
 use Flarum\User\User;
 use FoF\Upload\File;
+use FoF\Upload\Repositories\FileRepository;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\Eloquent\Builder;
 use TryHackX\CoverStudio\CoverStudioUserData;
 use TryHackX\CoverStudio\Support\AvatarApplyGuard;
 use TryHackX\CoverStudio\Support\Focus;
+use TryHackX\CoverStudio\Upload\CoverAwareFileRepository;
 
 class CoverStudioServiceProvider extends AbstractServiceProvider
 {
@@ -28,6 +30,7 @@ class CoverStudioServiceProvider extends AbstractServiceProvider
         // ClearAvatarFocusOnExternalChange (the reader) see the same flag. See
         // AvatarApplyGuard for why this is a container binding, not a static.
         $this->container->singleton(AvatarApplyGuard::class);
+        $this->container->bind(FileRepository::class, CoverAwareFileRepository::class);
     }
 
     public function boot(Dispatcher $events): void
@@ -91,7 +94,7 @@ class CoverStudioServiceProvider extends AbstractServiceProvider
     protected function eagerLoadCompanionRow(): void
     {
         User::addGlobalScope('tryhackx-cover-studio', function (Builder $query): void {
-            if (CoverStudioUserData::tableAvailable()) {
+            if (PHP_SAPI !== 'cli' || CoverStudioUserData::tableAvailable()) {
                 $query->with('coverStudioData');
             }
         });

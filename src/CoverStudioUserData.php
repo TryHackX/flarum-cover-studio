@@ -94,6 +94,11 @@ class CoverStudioUserData extends AbstractModel
         return $data;
     }
 
+    public static function usesFile(int $fileId): bool
+    {
+        return self::query()->where('cover_file_id', $fileId)->orWhere('avatar_file_id', $fileId)->exists();
+    }
+
     /**
      * Persist the row, or delete it when it carries neither a cover nor an
      * avatar original — keeping the table sparse on large forums.

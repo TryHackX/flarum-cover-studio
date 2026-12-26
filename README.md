@@ -19,6 +19,7 @@ A [Flarum](https://flarum.org) extension that adds **profile covers with a repos
 Cover files are regular FoF Upload files **owned by the profile owner**:
 - The file appears in the user's *My Media*.
 - **Hiding** it from the media manager keeps the cover visible (the file still exists).
+- FoF Upload's cleanup command (`php flarum fof:upload --cleanup`) leaves covers and avatar originals alone.
 - **Deleting** it removes the cover automatically — enforced both by an event listener and by an `ON DELETE SET NULL` foreign key at the database level.
 
 ### Avatar focal point (optional)
@@ -65,7 +66,7 @@ php flarum cache:clear
 ## Permissions
 
 - **Set own profile cover** — granted to Members by default.
-- Editing someone else's cover additionally requires the core *edit user* ability (moderators).
+- Editing or removing someone else's cover requires the core *edit user* ability (moderators); the permission above is only about your own cover.
 - The avatar (upload, "choose from My Media", focal point) follows core's own avatar rules exactly: the core *Edit own avatar* permission (`user.editAvatar`) for your own avatar, the *edit user* ability for someone else's. Revoking *Edit own avatar* also blocks it here.
 - Avatar re-crops (focal point / zoom changes, picking a media file) are limited to 20 per minute per user; admins are exempt.
 

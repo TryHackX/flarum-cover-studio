@@ -20,19 +20,15 @@ class UserPolicy extends AbstractPolicy
      * Whether $actor may set/change/remove the profile cover of $user.
      *
      * Own profile requires the dedicated permission; other users' profiles
-     * additionally require the core "edit user" ability (moderators).
+     * require the core "edit user" ability (moderators).
      */
     public function setCover(User $actor, User $user): string
     {
-        if (!$actor->hasPermission('tryhackx-cover-studio.setCover')) {
-            return $this->deny();
-        }
+        $allowed = $actor->id === $user->id
+            ? $actor->hasPermission('tryhackx-cover-studio.setCover')
+            : $actor->can('edit', $user);
 
-        if ($actor->id === $user->id || $actor->can('edit', $user)) {
-            return $this->allow();
-        }
-
-        return $this->deny();
+        return $allowed ? $this->allow() : $this->deny();
     }
 
     /**
