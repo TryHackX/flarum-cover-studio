@@ -4,6 +4,8 @@
 
 A [Flarum](https://flarum.org) extension for **profile covers whose visible part everyone can choose**, kept in the [FoF Upload](https://github.com/FriendsOfFlarum/upload) media manager. The same can be turned on for **avatars**.
 
+![A profile with a cover](https://raw.githubusercontent.com/TryHackX/flarum-cover-studio/HEAD/assets/profile.webp)
+
 ## Support the project
 
 Cover Studio is free and open source under the MIT license, written and maintained in spare time. If it is useful to you, please consider a donation. Any amount helps. Thank you!
@@ -37,12 +39,16 @@ source before you send.
 - Closing the window with an unsaved position offers to save it.
 - Covers show on profiles and, if you like, on the card over a post author and in the [FoF User Directory](https://github.com/FriendsOfFlarum/user-directory). Cards and phones load the thumbnail. People who ask their system for less motion see a still image instead of an animated GIF.
 
+![The window with two previews and the ready-made covers](https://raw.githubusercontent.com/TryHackX/flarum-cover-studio/HEAD/assets/window.webp)
+
 **Avatars (off by default)**
 - The original stays in the user's media, and the avatar can be moved and zoomed again at any time. It is cut on the server, so it stays a normal Flarum avatar in posts, e-mails and notifications.
 
 **For administrators**
 - Up to six default covers for people without one (each person always gets the same), a default avatar, and up to 24 ready-made covers.
 - The space taken by covers and avatar originals, and a search for images that nobody uses, which you look through before deleting.
+
+![The administration panel](https://raw.githubusercontent.com/TryHackX/flarum-cover-studio/HEAD/assets/panel.webp)
 
 **For moderators** (the *edit user* permission)
 - *Covers of users* in the account menu lists the newest covers.
