@@ -46,7 +46,10 @@
                 "name": "fas fa-panorama",
                 "color": "#ffffff",
                 "backgroundColor": "#6c5ce7"
-            }
+            },
+            "optional-dependencies": [
+                "flarum/gdpr"
+            ]
         },
         "flarum-cli": {
             "modules": {

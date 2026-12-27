@@ -4,6 +4,16 @@ All notable changes to `tryhackx/flarum-cover-studio` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## 2.4.3 - 2026-12-27
+
+### Changed
+- Covers and avatar positions are read from the database only when a page shows them, and then for all people on it in one query. Until now every reading of users asked for them, also where nobody saw them.
+- An avatar made from a picture kept on another server (S3, a CDN) waits for it 8 seconds at most, it was 15.
+- When the cache of the forum does not work, the log says that the limits of uploads are off.
+- The package from Packagist contains the sources of the scripts (`js/src`), not only the built files.
+- The tools that build the scripts are up to date, `npm audit` reports nothing.
+- `composer.json` names `flarum/gdpr` as an extension that this one works with when it is there.
+
 ## 2.4.2 - 2026-12-26
 
 ### Changed

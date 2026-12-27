@@ -7,17 +7,19 @@ use Flarum\Api\Schema;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\User\User;
 use TryHackX\CoverStudio\Support\Focus;
+use TryHackX\CoverStudio\Support\UserDataLoader;
 
 class UserCoverFields
 {
     public function __construct(
-        protected SettingsRepositoryInterface $settings
+        protected SettingsRepositoryInterface $settings,
+        protected UserDataLoader $data
     ) {
     }
 
     public function __invoke(): array
     {
-        $cover = fn (string $column): \Closure => fn (User $user) => $user->coverStudioData?->cover_file_id !== null ? $user->coverStudioData->$column : null;
+        $cover = fn (string $column): \Closure => fn (User $user) => $this->data->of($user)?->cover_file_id !== null ? $user->coverStudioData->$column : null;
 
         $phone = function (string $column) use ($cover): \Closure {
             return function (User $user) use ($cover, $column): ?float {
@@ -58,23 +60,23 @@ class UserCoverFields
             Schema\Str::make('coverLockedUntil')
                 ->nullable()
                 ->visible($selfOrEditor)
-                ->get(fn (User $user) => $user->coverStudioData?->coverLocked() ? $user->coverStudioData->cover_locked_until->toRfc3339String() : null),
+                ->get(fn (User $user) => $this->data->of($user)?->coverLocked() ? $user->coverStudioData->cover_locked_until->toRfc3339String() : null),
 
             Schema\Str::make('avatarOriginalUrl')
                 ->visible($selfOrEditor)
-                ->get(fn (User $user) => $user->coverStudioData?->avatar_file_id !== null ? $user->coverStudioData->avatar_original_url : null),
+                ->get(fn (User $user) => $this->data->of($user)?->avatar_file_id !== null ? $user->coverStudioData->avatar_original_url : null),
 
             Schema\Number::make('avatarFocusX')
                 ->visible($selfOrEditor)
-                ->get(fn (User $user) => (float) ($user->coverStudioData?->avatar_focus_x ?? Focus::DEFAULT)),
+                ->get(fn (User $user) => (float) ($this->data->of($user)?->avatar_focus_x ?? Focus::DEFAULT)),
 
             Schema\Number::make('avatarFocusY')
                 ->visible($selfOrEditor)
-                ->get(fn (User $user) => (float) ($user->coverStudioData?->avatar_focus_y ?? Focus::DEFAULT)),
+                ->get(fn (User $user) => (float) ($this->data->of($user)?->avatar_focus_y ?? Focus::DEFAULT)),
 
             Schema\Number::make('avatarZoom')
                 ->visible($selfOrEditor)
-                ->get(fn (User $user) => Focus::clampZoom((float) ($user->coverStudioData?->avatar_zoom ?? Focus::ZOOM_DEFAULT))),
+                ->get(fn (User $user) => Focus::clampZoom((float) ($this->data->of($user)?->avatar_zoom ?? Focus::ZOOM_DEFAULT))),
 
             Schema\Boolean::make('canSetAvatarFocus')
                 ->get(function (User $user, Context $context) {

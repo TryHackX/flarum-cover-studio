@@ -7,10 +7,10 @@ use Flarum\User\User;
 use FoF\Upload\File;
 use FoF\Upload\Repositories\FileRepository;
 use Illuminate\Contracts\Events\Dispatcher;
-use Illuminate\Database\Eloquent\Builder;
 use TryHackX\CoverStudio\CoverStudioUserData;
 use TryHackX\CoverStudio\DefaultImageService;
 use TryHackX\CoverStudio\Support\AvatarApplyGuard;
+use TryHackX\CoverStudio\Support\UserDataLoader;
 use TryHackX\CoverStudio\Upload\CoverAwareFileRepository;
 use TryHackX\CoverStudio\Upload\UploadedFileCleaner;
 
@@ -19,16 +19,13 @@ class CoverStudioServiceProvider extends AbstractServiceProvider
     public function register(): void
     {
         $this->container->singleton(AvatarApplyGuard::class);
+        $this->container->singleton(UserDataLoader::class);
         $this->container->bind(FileRepository::class, CoverAwareFileRepository::class);
     }
 
-    public function boot(Dispatcher $events): void
+    public function boot(Dispatcher $events, UserDataLoader $data): void
     {
-        User::addGlobalScope('tryhackx-cover-studio', function (Builder $query): void {
-            if (PHP_SAPI !== 'cli' || CoverStudioUserData::tableAvailable()) {
-                $query->with('coverStudioData');
-            }
-        });
+        $events->listen('eloquent.retrieved: '.User::class, $data->seen(...));
 
         $events->listen('eloquent.deleting: '.File::class, static function (File $file): void {
             if ($file->shared) {

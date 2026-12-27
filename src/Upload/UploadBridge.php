@@ -203,7 +203,8 @@ class UploadBridge
 
         try {
             $response = $this->http->get($url, [
-                'timeout'         => 15,
+                'connect_timeout' => 3,
+                'timeout'         => 8,
                 'allow_redirects' => ['max' => 3],
                 'headers'         => ['Accept' => 'image/*'],
                 'stream'          => true,
