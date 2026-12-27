@@ -7,13 +7,20 @@ use Flarum\User\User;
 
 class UserPolicy extends AbstractPolicy
 {
-    public function setCover(User $actor, User $user): string
+    public function changeCover(User $actor, User $user): string
     {
         $allowed = $actor->id === $user->id
-            ? $actor->hasPermission('tryhackx-cover-studio.setCover') && !$user->coverStudioData?->coverLocked()
+            ? $actor->hasPermission('tryhackx-cover-studio.setCover')
             : $actor->can('edit', $user);
 
         return $allowed ? $this->allow() : $this->deny();
+    }
+
+    public function setCover(User $actor, User $user): string
+    {
+        $blocked = $actor->id === $user->id && $user->coverStudioData?->coverLocked();
+
+        return !$blocked && $actor->can('changeCover', $user) ? $this->allow() : $this->deny();
     }
 
     public function setAvatarFocus(User $actor, User $user): string

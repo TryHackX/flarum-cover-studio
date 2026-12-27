@@ -27,9 +27,9 @@ class CoverStudioServiceProvider extends AbstractServiceProvider
     {
         $events->listen('eloquent.retrieved: '.User::class, $data->seen(...));
 
-        $events->listen('eloquent.deleting: '.File::class, static function (File $file): void {
+        $events->listen('eloquent.deleting: '.File::class, function (File $file): void {
             if ($file->shared) {
-                resolve(DefaultImageService::class)->fileChanged($file, true);
+                $this->container->make(DefaultImageService::class)->fileChanged($file, true);
             }
 
             $covers = CoverStudioUserData::query()->where('cover_file_id', $file->id)->update(CoverStudioUserData::NO_COVER);
@@ -37,13 +37,13 @@ class CoverStudioServiceProvider extends AbstractServiceProvider
 
             if ($covers + $avatars > 0) {
                 CoverStudioUserData::purgeEmpty();
-                resolve(UploadedFileCleaner::class)->deleteThumbnail($file);
+                $this->container->make(UploadedFileCleaner::class)->deleteThumbnail($file);
             }
         });
 
-        $events->listen('eloquent.updated: '.File::class, static function (File $file): void {
+        $events->listen('eloquent.updated: '.File::class, function (File $file): void {
             if ($file->wasChanged(['url', 'thumbnail_url', 'hidden', 'shared'])) {
-                self::fileUpdated($file);
+                $this->fileUpdated($file);
             }
         });
 
@@ -51,25 +51,25 @@ class CoverStudioServiceProvider extends AbstractServiceProvider
             $user->loadMissing('coverStudioData');
         });
 
-        $events->listen('eloquent.deleted: '.User::class, static function (User $user): void {
+        $events->listen('eloquent.deleted: '.User::class, function (User $user): void {
             $data = $user->coverStudioData;
 
             if ($data === null) {
                 return;
             }
 
-            $cleaner = resolve(UploadedFileCleaner::class);
+            $cleaner = $this->container->make(UploadedFileCleaner::class);
             $cleaner->later($data->cover_file_id, $user->id);
             $cleaner->later($data->avatar_file_id, $user->id);
         });
     }
 
-    private static function fileUpdated(File $file): void
+    private function fileUpdated(File $file): void
     {
         $noLongerShared = $file->hidden || !$file->shared;
 
         if ($file->shared || $file->wasChanged('shared')) {
-            resolve(DefaultImageService::class)->fileChanged($file, $noLongerShared);
+            $this->container->make(DefaultImageService::class)->fileChanged($file, $noLongerShared);
         }
 
         if ($file->wasChanged(['url', 'thumbnail_url'])) {

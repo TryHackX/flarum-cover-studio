@@ -4,6 +4,14 @@ All notable changes to `tryhackx/flarum-cover-studio` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## 2.4.4 - 2026-12-27
+
+### Changed
+- Every address of the API that changes a cover or an avatar says itself who may use it, with `authenticated()` and `can()` of Flarum. The rules are the same as before, and somebody whose cover is blocked still reads why.
+- The new ability `changeCover` tells who may change a cover, no matter whether it is blocked. `setCover` stays as it was.
+- The covers to choose from no longer load the code for uploading files on every page of the forum.
+- README: when the covers are read from the database.
+
 ## 2.4.3 - 2026-12-27
 
 ### Changed

@@ -13,6 +13,7 @@ use TryHackX\CoverStudio\Upload\UploadBridge;
 
 class Gallery
 {
+    public const KEY = 'tryhackx-cover-studio.gallery';
     public const LIMIT = 24;
 
     public function __construct(
@@ -25,7 +26,7 @@ class Gallery
 
     public function list(): ImageList
     {
-        return new ImageList($this->settings, 'tryhackx-cover-studio.gallery');
+        return new ImageList($this->settings, self::KEY);
     }
 
     public function file(mixed $fileId): File

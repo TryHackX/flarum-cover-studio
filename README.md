@@ -117,7 +117,7 @@ After an update from 2.3 or older run `php flarum cover-studio:refresh-urls --th
 ## Notes for developers
 
 - `TryHackX\CoverStudio\Event\CoverChanged` is sent after a cover is set or removed, with the user, the person who did it and the file (null when removed).
-- Cover data is in `cover_studio_user_data`, one row per person who has a cover, an avatar original or a block. It is loaded with every user query in one batch.
+- Cover data is in `cover_studio_user_data`, one row per person who has a cover, an avatar original or a block. It is read only when a page shows covers, for all people on that page in one query.
 - `Api\UserCoverEndpoints` takes its services from the container inside the actions: endpoints are built while the URL generator is being made, so a constructor would go round in a circle.
 - Files are watched on `deleting`, not `deleted`: afterwards the foreign keys have already emptied the columns.
 - Upload limits count in the cache, because `created_at` of a file is in the database's time zone.

@@ -31,7 +31,7 @@ class CoverService
 
     public function uploadAndSet(User $actor, User $user, UploadedFileInterface $file, mixed $focusX, mixed $focusY, mixed $zoom = null): User
     {
-        $this->assertCan($actor, $user);
+        $this->assertNotBlocked($actor, $user);
         $this->validator->assertImageValid('cover', $file);
 
         $position = $this->position($focusX, $focusY, $zoom);
@@ -50,7 +50,7 @@ class CoverService
 
     public function attachExisting(User $actor, User $user, mixed $fileId, mixed $focusX, mixed $focusY, mixed $zoom = null): User
     {
-        $this->assertCan($actor, $user);
+        $this->assertNotBlocked($actor, $user);
         $this->apply($actor, $user, $this->bridge->resolveUserImage($fileId, $user), $this->position($focusX, $focusY, $zoom), false);
 
         return $user;
@@ -58,7 +58,7 @@ class CoverService
 
     public function attachFromGallery(User $actor, User $user, mixed $fileId, mixed $focusX, mixed $focusY, mixed $zoom = null): User
     {
-        $this->assertCan($actor, $user);
+        $this->assertNotBlocked($actor, $user);
         $this->apply($actor, $user, $this->gallery->file($fileId), $this->position($focusX, $focusY, $zoom), false);
 
         return $user;
@@ -69,7 +69,7 @@ class CoverService
      */
     public function setFocus(User $actor, User $user, array $body): User
     {
-        $this->assertCan($actor, $user);
+        $this->assertNotBlocked($actor, $user);
 
         $data = $user->coverStudioData;
 
@@ -94,7 +94,7 @@ class CoverService
 
     public function remove(User $actor, User $user, mixed $lockDays = null): User
     {
-        $this->assertCan($actor, $user);
+        $this->assertNotBlocked($actor, $user);
 
         $until = $this->lockUntil($actor, $user, $lockDays);
         $data = $user->coverStudioData;
@@ -120,11 +120,8 @@ class CoverService
         return $user;
     }
 
-    public function unlock(User $actor, User $user): User
+    public function unlock(User $user): User
     {
-        $actor->assertRegistered();
-        $actor->assertCan('edit', $user);
-
         if ($user->coverStudioData !== null) {
             $user->coverStudioData->cover_locked_until = null;
             $user->coverStudioData->saveOrPurge();
@@ -163,17 +160,13 @@ class CoverService
         return [$this->focus->parse($x), $this->focus->parse($y), $this->focus->parseZoom($zoom)];
     }
 
-    protected function assertCan(User $actor, User $user): void
+    protected function assertNotBlocked(User $actor, User $user): void
     {
-        $actor->assertRegistered();
-
         if ($actor->id === $user->id && $user->coverStudioData?->coverLocked()) {
             throw new ValidationException([
                 'cover' => $this->translator->trans('tryhackx-cover-studio.api.cover_locked'),
             ]);
         }
-
-        $actor->assertCan('setCover', $user);
     }
 
     protected function lockUntil(User $actor, User $user, mixed $days): ?Carbon

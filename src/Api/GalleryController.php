@@ -12,9 +12,7 @@ use TryHackX\CoverStudio\Gallery;
 
 class GalleryController implements RequestHandlerInterface
 {
-    use ReadsUpload;
-
-    public function __construct(protected Gallery $gallery)
+    public function __construct(protected Gallery $gallery, protected UploadReader $uploads)
     {
     }
 
@@ -25,7 +23,7 @@ class GalleryController implements RequestHandlerInterface
 
         $items = strtoupper($request->getMethod()) === 'DELETE'
             ? $this->gallery->remove($actor, (int) Arr::get($request->getAttribute('routeParameters', []), 'id'))
-            : $this->gallery->add($actor, $this->upload($request, 'image', ['fileId']), Arr::get((array) $request->getParsedBody(), 'fileId'));
+            : $this->gallery->add($actor, $this->uploads->read($request, 'image', ['fileId']), Arr::get((array) $request->getParsedBody(), 'fileId'));
 
         return new JsonResponse(['items' => $items]);
     }

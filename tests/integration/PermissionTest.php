@@ -11,7 +11,9 @@
 
 namespace TryHackX\CoverStudio\Tests\integration;
 
+use Flarum\Api\Context;
 use Flarum\Group\Group;
+use TryHackX\CoverStudio\Api\UserCoverEndpoints;
 use TryHackX\CoverStudio\Event\CoverChanged;
 
 class PermissionTest extends CoverStudioTestCase
@@ -34,6 +36,42 @@ class PermissionTest extends CoverStudioTestCase
         $this->assertContains($this->send($this->request('DELETE', '/api/users/2/cover-studio'))->getStatusCode(), [400, 401]);
     }
 
+    public function test_every_address_says_who_may_use_it(): void
+    {
+        $rules = [];
+
+        foreach ($this->app()->getContainer()->make(UserCoverEndpoints::class)() as $endpoint) {
+            $context = (new \ReflectionClass(Context::class))->newInstanceWithoutConstructor();
+            $this->assertTrue($endpoint->getAuthenticated($context), $endpoint->name);
+            $rules[$endpoint->method.' '.$endpoint->path] = $endpoint->getAuthorized($context);
+        }
+
+        $this->assertSame([
+            'POST /{id}/cover-studio' => 'changeCover',
+            'PATCH /{id}/cover-studio' => 'changeCover',
+            'DELETE /{id}/cover-studio' => 'changeCover',
+            'DELETE /{id}/cover-studio/lock' => 'edit',
+            'POST /{id}/cover-studio/avatar' => 'setAvatarFocus',
+            'PATCH /{id}/cover-studio/avatar' => 'setAvatarFocus',
+        ], $rules);
+    }
+
+    public function test_no_address_answers_a_guest_or_another_member(): void
+    {
+        $this->cover();
+        $before = $this->row()->getAttributes();
+
+        foreach (['POST' => ['', '/avatar'], 'PATCH' => ['', '/avatar'], 'DELETE' => ['', '/lock']] as $method => $paths) {
+            foreach ($paths as $path) {
+                $guest = $this->request($method, '/api/users/2/cover-studio'.$path, ['json' => ['focusX' => 1]])->withAttribute('bypassCsrfToken', true);
+                $this->assertStatus(401, $this->send($guest));
+                $this->assertStatus(403, $this->call($method, self::OTHER, '/users/2/cover-studio'.$path, ['focusX' => 1]));
+            }
+        }
+
+        $this->assertSame($before, $this->row()->getAttributes());
+    }
+
     public function test_the_avatar_follows_flarums_own_permission(): void
     {
         $this->app();
@@ -52,6 +90,7 @@ class PermissionTest extends CoverStudioTestCase
 
         $refused = $this->assertStatus(422, $this->upload(self::MEMBER, '/users/2/cover-studio', 'cover'));
         $this->assertStringContainsString('blocked', $refused['errors'][0]['detail']);
+        $this->assertStatus(422, $this->call('DELETE', self::MEMBER, '/users/2/cover-studio'));
         $this->assertFalse($this->assertStatus(200, $this->call('GET', self::MEMBER, '/users/2'))['data']['attributes']['canSetCover']);
 
         $this->assertStatus(403, $this->call('DELETE', self::MEMBER, '/users/2/cover-studio/lock'));

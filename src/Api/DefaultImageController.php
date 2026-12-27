@@ -12,9 +12,7 @@ use TryHackX\CoverStudio\DefaultImageService;
 
 class DefaultImageController implements RequestHandlerInterface
 {
-    use ReadsUpload;
-
-    public function __construct(protected DefaultImageService $service)
+    public function __construct(protected DefaultImageService $service, protected UploadReader $uploads)
     {
     }
 
@@ -29,7 +27,7 @@ class DefaultImageController implements RequestHandlerInterface
         $items = match (strtoupper($request->getMethod())) {
             'DELETE' => $this->service->remove($actor, $kind, $body['item'] ?? null),
             'PATCH' => $this->service->reposition($actor, $kind, $body),
-            default => $this->service->set($actor, $kind, $this->upload($request, 'image', ['fileId']), $body),
+            default => $this->service->set($actor, $kind, $this->uploads->read($request, 'image', ['fileId']), $body),
         };
 
         return new JsonResponse(['items' => $items]);

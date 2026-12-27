@@ -49,7 +49,7 @@ class AvatarFocusService
 
     public function uploadAndSet(User $actor, User $user, UploadedFileInterface $file, mixed $focusX, mixed $focusY, mixed $zoom = null): User
     {
-        $this->assertAllowed($actor, $user);
+        $this->assertTurnedOn();
 
         if ($file->getError() === UPLOAD_ERR_OK && (int) $file->getSize() > $this->limit->avatar() * 1024) {
             throw new ValidationException([
@@ -82,7 +82,7 @@ class AvatarFocusService
 
     public function attachExisting(User $actor, User $user, mixed $fileId, mixed $focusX, mixed $focusY, mixed $zoom = null): User
     {
-        $this->assertAllowed($actor, $user);
+        $this->assertTurnedOn();
         $this->assertNotRecroppingTooFast($actor);
 
         return $this->applyCrop(
@@ -97,7 +97,7 @@ class AvatarFocusService
 
     public function setFocus(User $actor, User $user, mixed $focusX, mixed $focusY, mixed $zoom = null): User
     {
-        $this->assertAllowed($actor, $user);
+        $this->assertTurnedOn();
         $this->assertNotRecroppingTooFast($actor);
 
         $data = $user->coverStudioData;
@@ -169,14 +169,11 @@ class AvatarFocusService
         }
     }
 
-    protected function assertAllowed(User $actor, User $user): void
+    protected function assertTurnedOn(): void
     {
         if (!$this->settings->get('tryhackx-cover-studio.avatar_focus')) {
             throw $this->failure('avatar_focus_disabled');
         }
-
-        $actor->assertRegistered();
-        $actor->assertCan('setAvatarFocus', $user);
     }
 
     protected function assertNotRecroppingTooFast(User $actor): void

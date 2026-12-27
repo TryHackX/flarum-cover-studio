@@ -12,9 +12,7 @@ use TryHackX\CoverStudio\CoverService;
 
 class UserCoverEndpoints
 {
-    use ReadsUpload;
-
-    public function __construct(protected Container $container)
+    public function __construct(protected Container $container, protected UploadReader $uploads)
     {
     }
 
@@ -23,9 +21,11 @@ class UserCoverEndpoints
         return [
             Endpoint\Endpoint::make('coverStudio.cover.set')
                 ->route('POST', '/{id}/cover-studio')
+                ->authenticated()
+                ->can('changeCover')
                 ->action(function (Context $context): User {
                     [$actor, $user, $body, $position] = $this->read($context);
-                    $file = $this->upload($context->request, 'cover', ['fileId', 'galleryId']);
+                    $file = $this->uploads->read($context->request, 'cover', ['fileId', 'galleryId']);
                     $covers = $this->container->make(CoverService::class);
 
                     if ($file !== null) {
@@ -39,6 +39,8 @@ class UserCoverEndpoints
 
             Endpoint\Endpoint::make('coverStudio.cover.focus')
                 ->route('PATCH', '/{id}/cover-studio')
+                ->authenticated()
+                ->can('changeCover')
                 ->action(function (Context $context): User {
                     [$actor, $user, $body] = $this->read($context);
 
@@ -47,6 +49,8 @@ class UserCoverEndpoints
 
             Endpoint\Endpoint::make('coverStudio.cover.remove')
                 ->route('DELETE', '/{id}/cover-studio')
+                ->authenticated()
+                ->can('changeCover')
                 ->action(function (Context $context): User {
                     [$actor, $user, $body] = $this->read($context);
 
@@ -55,13 +59,17 @@ class UserCoverEndpoints
 
             Endpoint\Endpoint::make('coverStudio.cover.unlock')
                 ->route('DELETE', '/{id}/cover-studio/lock')
-                ->action(fn (Context $context): User => $this->container->make(CoverService::class)->unlock($context->getActor(), $context->model)),
+                ->authenticated()
+                ->can('edit')
+                ->action(fn (Context $context): User => $this->container->make(CoverService::class)->unlock($context->model)),
 
             Endpoint\Endpoint::make('coverStudio.avatar.set')
                 ->route('POST', '/{id}/cover-studio/avatar')
+                ->authenticated()
+                ->can('setAvatarFocus')
                 ->action(function (Context $context): User {
                     [$actor, $user, $body, $position] = $this->read($context);
-                    $file = $this->upload($context->request, 'avatar', ['fileId']);
+                    $file = $this->uploads->read($context->request, 'avatar', ['fileId']);
                     $avatars = $this->container->make(AvatarFocusService::class);
 
                     return $file !== null
@@ -71,6 +79,8 @@ class UserCoverEndpoints
 
             Endpoint\Endpoint::make('coverStudio.avatar.focus')
                 ->route('PATCH', '/{id}/cover-studio/avatar')
+                ->authenticated()
+                ->can('setAvatarFocus')
                 ->action(function (Context $context): User {
                     [$actor, $user, , $position] = $this->read($context);
 
