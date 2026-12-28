@@ -4,6 +4,11 @@ All notable changes to `tryhackx/flarum-cover-studio` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## 2.4.5 - 2026-12-28
+
+### Changed
+- The part that stores pictures is made once and used again, not made anew each time it is needed. Covers and avatars work as before.
+
 ## 2.4.4 - 2026-12-27
 
 ### Changed

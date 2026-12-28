@@ -20,7 +20,7 @@ class CoverStudioServiceProvider extends AbstractServiceProvider
     {
         $this->container->singleton(AvatarApplyGuard::class);
         $this->container->singleton(UserDataLoader::class);
-        $this->container->bind(FileRepository::class, CoverAwareFileRepository::class);
+        $this->container->singleton(FileRepository::class, CoverAwareFileRepository::class);
     }
 
     public function boot(Dispatcher $events, UserDataLoader $data): void
