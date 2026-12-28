@@ -11,8 +11,10 @@
 
 namespace TryHackX\CoverStudio\Tests\integration;
 
+use Carbon\Carbon;
 use FoF\Upload\File;
 use FoF\Upload\Repositories\FileRepository;
+use Illuminate\Database\Events\QueryExecuted;
 use TryHackX\CoverStudio\Console\RefreshUrlsCommand;
 use TryHackX\CoverStudio\DefaultImageService;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -136,6 +138,77 @@ class ForumImagesTest extends CoverStudioTestCase
         $this->assertSame([$unused->id], $this->assertStatus(200, $this->call('POST', self::ADMIN, '/cover-studio/storage', ['ids' => [$used->id, $unused->id]]))['deleted']);
         $this->assertKept($used);
         $this->assertGone($unused);
+    }
+
+    /**
+     * @return list<File>
+     */
+    private function oldFiles(int $count): array
+    {
+        $files = [];
+
+        for ($i = 0; $i < $count; $i++) {
+            $files[] = $this->cover(self::OTHER);
+            $this->row(self::OTHER)->update(['cover_file_id' => null, 'cover_own' => false]);
+        }
+
+        File::query()->update(['created_at' => '2026-01-01 00:00:00']);
+
+        return $files;
+    }
+
+    private function unused(): array
+    {
+        $request = $this->request('GET', '/api/cover-studio/storage', ['authenticatedAs' => self::ADMIN])->withQueryParams(['after' => 0]);
+
+        return array_column($this->assertStatus(200, $this->send($request))['files'], 'id');
+    }
+
+    public function test_the_storage_report_leaves_images_that_are_written_anywhere(): void
+    {
+        [$byUuid, $byAddress, $inMessage, $shown, $unused] = $this->oldFiles(5);
+        $this->post("<r><p>[upl-image-preview uuid=$byUuid->uuid]</p></r>");
+        $this->database()->table('posts')->insert(['discussion_id' => 1, 'number' => 2, 'user_id' => self::MEMBER, 'type' => 'comment', 'content' => '<t>'.strtoupper($byAddress->url).'</t>', 'created_at' => Carbon::now()]);
+        $this->message($inMessage->url);
+        $this->cover();
+        $this->row()->update(['avatar_file_id' => $shown->id]);
+
+        $this->assertSame([$unused->id], $this->unused());
+
+        $ids = array_map(fn (File $file): int => $file->id, [$byUuid, $byAddress, $inMessage, $shown, $unused]);
+        $this->assertSame([$unused->id], $this->assertStatus(200, $this->call('POST', self::ADMIN, '/cover-studio/storage', ['ids' => $ids]))['deleted']);
+        $this->assertKept($byUuid);
+        $this->assertKept($byAddress);
+        $this->assertKept($inMessage);
+        $this->assertKept($shown);
+        $this->assertGone($unused);
+    }
+
+    public function test_the_storage_report_asks_the_database_as_often_for_one_image_as_for_many(): void
+    {
+        $asked = 0;
+        $this->database()->listen(function (QueryExecuted $query) use (&$asked): void {
+            $asked++;
+        });
+        $count = function () use (&$asked): array {
+            $asked = 0;
+
+            return [count($this->unused()), $asked];
+        };
+
+        [$file] = $this->oldFiles(1);
+        $this->unused();
+        [$one, $few] = $count();
+
+        for ($i = 1; $i < 9; $i++) {
+            $file->replicate()->forceFill(['uuid' => "$file->uuid-$i", 'url' => "$file->url-$i"])->save();
+        }
+
+        File::query()->update(['created_at' => '2026-01-01 00:00:00']);
+        [$nine, $many] = $count();
+
+        $this->assertSame([1, 9], [$one, $nine]);
+        $this->assertSame($few, $many);
     }
 
     public function test_the_addresses_can_be_written_again(): void

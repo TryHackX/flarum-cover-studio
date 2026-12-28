@@ -69,7 +69,7 @@ class StorageController implements RequestHandlerInterface
             ->get();
 
         return [
-            'files' => $candidates->reject(fn (File $file): bool => $this->cleaner->isUsed($file))->map(fn (File $file): array => [
+            'files' => $this->cleaner->unused($candidates)->map(fn (File $file): array => [
                 'id' => $file->id,
                 'name' => $file->base_name,
                 'thumb' => $file->thumbnail_url ?: $file->url,
@@ -89,6 +89,6 @@ class StorageController implements RequestHandlerInterface
     {
         $ids = array_slice(array_unique(array_map('intval', array_filter($ids, 'is_numeric'))), 0, self::PAGE);
 
-        return array_values(array_filter($ids, fn (int $id): bool => $this->cleaner->delete($id, null)));
+        return $this->cleaner->deleteUnused(File::query()->whereIn('id', $ids)->where('shared', false)->get());
     }
 }

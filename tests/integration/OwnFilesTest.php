@@ -57,10 +57,7 @@ class OwnFilesTest extends CoverStudioTestCase
     public function test_an_image_shown_in_a_private_message_stays(): void
     {
         $cover = $this->cover();
-        $db = $this->database();
-        $db->getSchemaBuilder()->disableForeignKeyConstraints();
-        $db->table('dialog_messages')->insert(['dialog_id' => 1, 'user_id' => 2, 'content' => $cover->url, 'created_at' => Carbon::now(), 'updated_at' => Carbon::now()]);
-        $db->getSchemaBuilder()->enableForeignKeyConstraints();
+        $this->message($cover->url);
 
         $this->cover();
         $this->assertKept($cover);

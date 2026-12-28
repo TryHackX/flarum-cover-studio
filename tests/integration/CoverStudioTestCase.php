@@ -119,6 +119,12 @@ abstract class CoverStudioTestCase extends TestCase
         $this->assertTrue($this->onDisk($file->path));
     }
 
+    protected function message(string $content): void
+    {
+        $this->database()->table('dialogs')->insert(['id' => 1, 'type' => 'direct', 'last_message_at' => Carbon::now(), 'created_at' => Carbon::now(), 'updated_at' => Carbon::now()]);
+        $this->database()->table('dialog_messages')->insert(['dialog_id' => 1, 'number' => 1, 'user_id' => self::MEMBER, 'content' => $content, 'created_at' => Carbon::now(), 'updated_at' => Carbon::now()]);
+    }
+
     protected function post(string $content): void
     {
         $this->database()->table('discussions')->insert(['id' => 1, 'title' => 'x', 'slug' => 'x', 'user_id' => self::MEMBER, 'created_at' => Carbon::now(), 'comment_count' => 1]);

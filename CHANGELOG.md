@@ -4,6 +4,12 @@ All notable changes to `tryhackx/flarum-cover-studio` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## 2.4.6 - 2026-12-28
+
+### Changed
+- The list of unused images in the admin panel, and deleting them, reads the texts of the forum once for up to 50 images, not once for every image. With 50 images and 20,000 posts it takes about half a second, it was about 40.
+- The file of a replaced cover or avatar is looked for in posts, private messages, pages and drafts in the same faster way before it is deleted.
+
 ## 2.4.5 - 2026-12-28
 
 ### Changed

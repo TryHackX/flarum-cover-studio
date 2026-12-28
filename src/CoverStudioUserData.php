@@ -101,6 +101,17 @@ class CoverStudioUserData extends AbstractModel
         return self::query()->where('cover_file_id', $fileId)->orWhere('avatar_file_id', $fileId)->exists();
     }
 
+    /**
+     * @param array<int, int> $fileIds
+     * @return list<int>
+     */
+    public static function filesInUse(array $fileIds): array
+    {
+        $rows = self::query()->whereIn('cover_file_id', $fileIds)->orWhereIn('avatar_file_id', $fileIds)->get(['cover_file_id', 'avatar_file_id']);
+
+        return array_values(array_intersect($fileIds, $rows->pluck('cover_file_id')->merge($rows->pluck('avatar_file_id'))->all()));
+    }
+
     public static function purgeEmpty(): void
     {
         self::query()
